@@ -1,0 +1,22 @@
+database:
+  host: 127.0.0.1
+  port: 5432
+  database: rag_platform
+  user: rag_user
+  password:
+
+qdrant:
+  url: http://localhost:6333
+  collection: documents
+
+temporal:
+  host: 127.0.0.1
+  port: 7233
+  task_queue: document-ingestion-queue
+
+environment:
+  SEAWEEDFS_ACCESS_KEY:
+  SEAWEEDFS_SECRET_KEY:
+  SEAWEEDFS_ENDPOINT_URL: http://localhost:8333
+  SEAWEEDFS_BUCKET: rag-uploads
+  SEAWEEDFS_REGION: us-east-1
