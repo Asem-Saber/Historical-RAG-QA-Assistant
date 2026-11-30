@@ -1,0 +1,114 @@
+import logging
+import os
+import sys
+from pathlib import Path
+from typing import Any, Union
+from urllib.parse import quote
+
+import yaml
+from dotenv import load_dotenv
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+load_dotenv(PROJECT_ROOT / ".env", override=False)
+
+CONFIG_PATH = Path(os.getenv("CONFIG_PATH") or PROJECT_ROOT / "config" / "config.yml")
+
+
+def resolve_path(path_str: Union[str, Path]) -> Path:
+    p = Path(path_str)
+    return p if p.is_absolute() else PROJECT_ROOT / p
+
+
+def load_yaml_config(path: Path = CONFIG_PATH) -> dict[str, Any]:
+    if not path.exists():
+        raise FileNotFoundError(f"Configuration file not found at: {path}")
+
+    with open(path, "r", encoding="utf-8") as f:
+        config = yaml.safe_load(f) or {}
+    return config
+
+
+CONFIG = load_yaml_config()
+
+
+def get_setting(name: str, default: Any = None) -> Any:
+    value = os.getenv(name)
+    if value:
+        return value
+    value = CONFIG.get("environment", {}).get(name)
+    return value if value not in (None, "") else default
+
+
+def compose_environment() -> dict[str, str]:
+    values = {name: str(value) for name, value in CONFIG.get("environment", {}).items()
+              if value is not None}
+    return {**values, **os.environ}
+
+
+_env = get_setting
+
+PATHS_CONFIG = CONFIG.get("paths", {})
+DATABASE_CONFIG = CONFIG.get("database", {})
+QDRANT_CONFIG = CONFIG.get("qdrant", {})
+TEMPORAL_CONFIG = CONFIG.get("temporal", {})
+
+
+LOG_FILE = resolve_path(PATHS_CONFIG.get("log_file", "logs/quire.log"))
+LOG_DIR = LOG_FILE.parent
+
+
+DB_HOST = _env("POSTGRES_HOST", DATABASE_CONFIG.get("host", "127.0.0.1"))
+DB_PORT = int(_env("POSTGRES_PORT", DATABASE_CONFIG.get("port", 5432)))
+DB_NAME = _env("POSTGRES_DB", DATABASE_CONFIG.get("database", "rag_platform"))
+DB_USER = _env("POSTGRES_USER", DATABASE_CONFIG.get("user", "rag_user"))
+DB_PASSWORD = _env("POSTGRES_PASSWORD", DATABASE_CONFIG.get("password", "")) or ""
+
+DATABASE_URL = (
+    f"postgresql+psycopg://{quote(DB_USER, safe='')}:{quote(DB_PASSWORD, safe='')}"
+    f"@{DB_HOST}:{DB_PORT}/{DB_NAME}"
+)
+DATABASE_DSN = DATABASE_URL.replace("+psycopg", "")
+
+
+QDRANT_URL = _env("QDRANT_URL", QDRANT_CONFIG.get("url", "http://localhost:6333"))
+QDRANT_COLLECTION = _env("QDRANT_COLLECTION", QDRANT_CONFIG.get("collection", "documents"))
+
+
+TEMPORAL_HOST = _env("TEMPORAL_HOST", TEMPORAL_CONFIG.get("host", "127.0.0.1"))
+TEMPORAL_PORT = int(_env("TEMPORAL_PORT", TEMPORAL_CONFIG.get("port", 7233)))
+TEMPORAL_ADDRESS = f"{TEMPORAL_HOST}:{TEMPORAL_PORT}"
+TEMPORAL_TASK_QUEUE = _env(
+    "TEMPORAL_TASK_QUEUE", TEMPORAL_CONFIG.get("task_queue", "document-ingestion-queue")
+)
+
+
+S3_ACCESS_KEY = _env("SEAWEEDFS_ACCESS_KEY", "")
+S3_SECRET_KEY = _env("SEAWEEDFS_SECRET_KEY", "")
+S3_ENDPOINT_URL = _env("SEAWEEDFS_ENDPOINT_URL", "http://localhost:8333")
+S3_BUCKET = _env("SEAWEEDFS_BUCKET", "rag-uploads")
+S3_REGION = _env("SEAWEEDFS_REGION", "us-east-1")
+
+
+def setup_logging(log_file: Union[str, Path, None] = LOG_FILE, console: bool = False,
+                  level: Union[int, str] = logging.INFO) -> None:
+
+    handlers: list[logging.Handler] = []
+    if log_file:
+        path = Path(log_file)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        handlers.append(logging.FileHandler(path, encoding="utf-8"))
+    if console or not handlers:
+        handlers.append(logging.StreamHandler(sys.stdout))
+
+    formatter = logging.Formatter(
+        "%(asctime)s - %(levelname)s - %(message)s", datefmt="%Y-%m-%d %H:%M:%S"
+    )
+    for handler in handlers:
+        handler.setFormatter(formatter)
+
+    root = logging.getLogger()
+    root.handlers.clear()
+    root.setLevel(level)
+    for handler in handlers:
+        root.addHandler(handler)
