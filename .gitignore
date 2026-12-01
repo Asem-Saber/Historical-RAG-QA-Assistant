@@ -8,4 +8,5 @@ wheels/
 .env
 logs/
 docs/
+data/
 graphify-out/
