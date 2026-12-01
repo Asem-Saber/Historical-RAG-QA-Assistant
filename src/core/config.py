@@ -52,6 +52,7 @@ PATHS_CONFIG = CONFIG.get("paths", {})
 DATABASE_CONFIG = CONFIG.get("database", {})
 QDRANT_CONFIG = CONFIG.get("qdrant", {})
 TEMPORAL_CONFIG = CONFIG.get("temporal", {})
+INGESTION_CONFIG = CONFIG.get("ingestion", {})
 
 
 LOG_FILE = resolve_path(PATHS_CONFIG.get("log_file", "logs/quire.log"))
@@ -88,6 +89,35 @@ S3_SECRET_KEY = _env("SEAWEEDFS_SECRET_KEY", "")
 S3_ENDPOINT_URL = _env("SEAWEEDFS_ENDPOINT_URL", "http://localhost:8333")
 S3_BUCKET = _env("SEAWEEDFS_BUCKET", "rag-uploads")
 S3_REGION = _env("SEAWEEDFS_REGION", "us-east-1")
+
+
+MAX_UPLOAD_BYTES = int(INGESTION_CONFIG.get("max_upload_bytes", 104857600))
+MAX_PDF_PAGES = int(INGESTION_CONFIG.get("max_pdf_pages", 250))
+
+TABLE_MODE = str(INGESTION_CONFIG.get("table_mode", "accurate")).lower()
+IMAGES_SCALE = float(INGESTION_CONFIG.get("images_scale", 2.0))
+DO_OCR = bool(INGESTION_CONFIG.get("do_ocr", False))
+DESCRIBE_PICTURES = bool(INGESTION_CONFIG.get("describe_pictures", True))
+
+RTL_CHAR_RATIO = float(INGESTION_CONFIG.get("rtl_char_ratio", 0.30))
+RTL_TABLE_STRUCTURE = bool(INGESTION_CONFIG.get("rtl_table_structure", False))
+
+CHUNK_TOKENS = int(INGESTION_CONFIG.get("chunk_tokens", 1000))
+CHUNK_OVERLAP_TOKENS = int(INGESTION_CONFIG.get("chunk_overlap_tokens", 150))
+MIN_CHUNK_CHARS = int(INGESTION_CONFIG.get("min_chunk_chars", 40))
+TOKENIZER = str(INGESTION_CONFIG.get("tokenizer", "cl100k_base"))
+
+if CHUNK_OVERLAP_TOKENS >= CHUNK_TOKENS:
+    raise ValueError("ingestion.chunk_overlap_tokens must be smaller than chunk_tokens")
+
+VISION_MODEL = _env("VISION_MODEL", INGESTION_CONFIG.get("vision_model") or "vision")
+VISION_TIMEOUT = float(INGESTION_CONFIG.get("vision_timeout", 90))
+VISION_CONCURRENCY = int(INGESTION_CONFIG.get("vision_concurrency", 4))
+VISION_BATCH_SIZE = int(INGESTION_CONFIG.get("vision_batch_size", 8))
+PICTURE_AREA_THRESHOLD = float(INGESTION_CONFIG.get("picture_area_threshold", 0.01))
+
+LLM_API_KEY = _env("API_KEY", "")
+LLM_BASE_URL = _env("BASE_URL", "https://openrouter.ai/api/v1")
 
 
 def setup_logging(log_file: Union[str, Path, None] = LOG_FILE, console: bool = False,

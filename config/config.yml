@@ -14,6 +14,29 @@ temporal:
   port: 7233
   task_queue: document-ingestion-queue
 
+ingestion:
+  max_upload_bytes: 104857600
+  max_pdf_pages: 250
+
+  table_mode: accurate
+  images_scale: 2.0
+  do_ocr: false
+  describe_pictures: true
+
+  rtl_char_ratio: 0.30
+  rtl_table_structure: false
+
+  chunk_tokens: 1000
+  chunk_overlap_tokens: 150
+  min_chunk_chars: 40
+  tokenizer: cl100k_base
+
+  vision_model: vision
+  vision_timeout: 90
+  vision_concurrency: 4
+  vision_batch_size: 8
+  picture_area_threshold: 0.01
+
 environment:
   SEAWEEDFS_ACCESS_KEY:
   SEAWEEDFS_SECRET_KEY:
