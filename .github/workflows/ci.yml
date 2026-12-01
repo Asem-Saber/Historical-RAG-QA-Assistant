@@ -1,0 +1,83 @@
+name: CI
+
+on:
+    push:
+        branches:
+            - main
+            - v2
+        paths-ignore:
+            - "**.md"
+    pull_request:
+        branches:
+            - main
+            - v2
+        paths-ignore:
+            - "**.md"
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    test:
+        name: ${{ matrix.os }} / Python ${{ matrix.python-version }}
+        runs-on: ${{ matrix.os }}
+        timeout-minutes: 30
+        strategy:
+            fail-fast: false
+            matrix:
+                os: ["ubuntu-latest", "windows-latest"]
+                python-version:
+                    - "3.11"
+                    - "3.12"
+
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v7
+
+            - name: Set up uv
+              uses: astral-sh/setup-uv@v10.0.0
+              with:
+                  enable-cache: true
+                  cache-dependency-glob: "uv.lock"
+                  python-version: ${{ matrix.python-version }}
+
+            - name: Install dependencies
+              run: uv sync --locked --group dev
+
+            - name: Run tests
+              run: uv run pytest -q -m "not docling"
+
+    docling:
+        name: Docling models / Ubuntu
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v7
+
+            - name: Set up uv
+              uses: astral-sh/setup-uv@v10.0.0
+              with:
+                  enable-cache: true
+                  cache-dependency-glob: "uv.lock"
+                  python-version: "3.12"
+
+            - name: Cache docling model weights
+              uses: actions/cache@v4
+              with:
+                  path: |
+                      ~/.cache/docling
+                      ~/.cache/huggingface/hub
+                  key: docling-models-${{ hashFiles('uv.lock') }}
+                  restore-keys: docling-models-
+
+            - name: Install dependencies
+              run: uv sync --locked --group dev
+
+            - name: Run model-backed tests
+              run: uv run pytest -q -m docling
