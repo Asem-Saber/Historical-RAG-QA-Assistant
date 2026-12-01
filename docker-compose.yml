@@ -45,6 +45,19 @@ services:
       - seaweedfs_data:/data
     restart: unless-stopped
 
+  litellm:
+    image: ghcr.io/berriai/litellm:main-stable
+    container_name: quire-litellm
+    command: [ "--config", "/app/config.yaml", "--port", "4000" ]
+    environment:
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
+    volumes:
+      - ./config/litellm.yml:/app/config.yaml:ro
+    ports:
+      - "127.0.0.1:4000:4000"
+    restart: unless-stopped
+
   temporal-postgresql:
     image: postgres:16-alpine
     container_name: quire-temporal-postgres
