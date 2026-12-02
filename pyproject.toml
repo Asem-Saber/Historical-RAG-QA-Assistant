@@ -9,6 +9,7 @@ dependencies = [
     "boto3>=1.44.15",
     "docling>=2.155.0",
     "fastembed>=0.9.1",
+    "httpx>=0.29.0",
     "litellm[proxy]>=1.111.1",
     "psycopg[binary,pool]>=3.3.9",
     "pymupdf>=2.2",
@@ -32,7 +33,13 @@ packages = ["src"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
-asyncio_default_fixture_loop_scope = "function"
-markers = ["docling: loads the docling models (slow)"]
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+markers = [
+    "docling: loads the docling models (slow)",
+    "s3: needs object storage running",
+    "qdrant: needs qdrant and the embedding endpoint running",
+    "postgres: needs postgres running",
+]
 testpaths = ["tests"]
 pythonpath = ["."]
