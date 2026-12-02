@@ -51,6 +51,7 @@ _env = get_setting
 PATHS_CONFIG = CONFIG.get("paths", {})
 DATABASE_CONFIG = CONFIG.get("database", {})
 QDRANT_CONFIG = CONFIG.get("qdrant", {})
+EMBEDDING_CONFIG = CONFIG.get("embedding", {})
 TEMPORAL_CONFIG = CONFIG.get("temporal", {})
 INGESTION_CONFIG = CONFIG.get("ingestion", {})
 
@@ -70,10 +71,18 @@ DATABASE_URL = (
     f"@{DB_HOST}:{DB_PORT}/{DB_NAME}"
 )
 DATABASE_DSN = DATABASE_URL.replace("+psycopg", "")
+DB_CONNECT_TIMEOUT = int(DATABASE_CONFIG.get("connect_timeout", 5))
 
 
 QDRANT_URL = _env("QDRANT_URL", QDRANT_CONFIG.get("url", "http://localhost:6333"))
 QDRANT_COLLECTION = _env("QDRANT_COLLECTION", QDRANT_CONFIG.get("collection", "documents"))
+
+EMBEDDING_MODEL = _env("EMBEDDING_MODEL", EMBEDDING_CONFIG.get("model") or "embedding")
+EMBEDDING_DIM = int(EMBEDDING_CONFIG.get("dim", 1024))
+EMBEDDING_BATCH_SIZE = int(EMBEDDING_CONFIG.get("batch_size", 96))
+EMBEDDING_TIMEOUT = float(EMBEDDING_CONFIG.get("timeout", 120))
+EMBEDDING_MAX_RETRIES = int(EMBEDDING_CONFIG.get("max_retries", 3))
+SPARSE_MODEL = str(EMBEDDING_CONFIG.get("sparse_model", "Qdrant/bm25"))
 
 
 TEMPORAL_HOST = _env("TEMPORAL_HOST", TEMPORAL_CONFIG.get("host", "127.0.0.1"))
@@ -116,7 +125,7 @@ VISION_CONCURRENCY = int(INGESTION_CONFIG.get("vision_concurrency", 4))
 VISION_BATCH_SIZE = int(INGESTION_CONFIG.get("vision_batch_size", 8))
 PICTURE_AREA_THRESHOLD = float(INGESTION_CONFIG.get("picture_area_threshold", 0.01))
 
-LLM_API_KEY = _env("API_KEY", "")
+LLM_API_KEY = _env("LITELLM_MASTER_KEY", "")
 LLM_BASE_URL = _env("BASE_URL", "https://openrouter.ai/api/v1")
 
 

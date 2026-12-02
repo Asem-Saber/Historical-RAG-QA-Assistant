@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
-from src.core.config import DATABASE_URL
+from src.core.config import DATABASE_URL, DB_CONNECT_TIMEOUT
 
 if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
@@ -19,7 +19,11 @@ if sys.platform == "win32":
 
 @lru_cache
 def get_engine() -> AsyncEngine:
-    return create_async_engine(DATABASE_URL, pool_pre_ping=True)
+    return create_async_engine(
+        DATABASE_URL,
+        pool_pre_ping=True,
+        connect_args={"connect_timeout": DB_CONNECT_TIMEOUT},
+    )
 
 
 @lru_cache

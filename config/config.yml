@@ -3,11 +3,20 @@ database:
   port: 5432
   database: rag_platform
   user: rag_user
+  connect_timeout: 5
   password:
 
 qdrant:
   url: http://localhost:6333
   collection: documents
+
+embedding:
+  model: embedding
+  dim: 1024
+  batch_size: 96
+  timeout: 120
+  max_retries: 3
+  sparse_model: Qdrant/bm25
 
 temporal:
   host: 127.0.0.1
