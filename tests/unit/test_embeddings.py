@@ -3,6 +3,13 @@ import pytest
 from src.db.embeddings import EmbeddingError, SparseVector, batched, embed_dense
 
 
+@pytest.fixture
+def api_key(monkeypatch):
+    # Without this the credential guard fires before the logic under test,
+    # which passes locally off .env and fails in CI where there is none.
+    monkeypatch.setattr("src.db.embeddings.LLM_API_KEY", "test-key")
+
+
 def test_batched_splits_evenly():
     assert list(batched([1, 2, 3, 4, 5, 6], 2)) == [[1, 2], [3, 4], [5, 6]]
 
@@ -29,7 +36,7 @@ async def test_missing_api_key_raises(monkeypatch):
         await embed_dense(["anything"])
 
 
-async def test_dimension_mismatch_is_rejected(monkeypatch):
+async def test_dimension_mismatch_is_rejected(monkeypatch, api_key):
     async def fake_post(client, url, payload, headers):
         return {"data": [{"index": 0, "embedding": [0.0] * 8}]}
 
@@ -38,7 +45,7 @@ async def test_dimension_mismatch_is_rejected(monkeypatch):
         await embed_dense(["x"], dim=1024)
 
 
-async def test_count_mismatch_is_rejected(monkeypatch):
+async def test_count_mismatch_is_rejected(monkeypatch, api_key):
     async def fake_post(client, url, payload, headers):
         return {"data": [{"index": 0, "embedding": [0.0] * 4}]}
 
@@ -47,7 +54,7 @@ async def test_count_mismatch_is_rejected(monkeypatch):
         await embed_dense(["a", "b"], dim=4)
 
 
-async def test_vectors_are_returned_in_request_order(monkeypatch):
+async def test_vectors_are_returned_in_request_order(monkeypatch, api_key):
     async def fake_post(client, url, payload, headers):
         return {
             "data": [
