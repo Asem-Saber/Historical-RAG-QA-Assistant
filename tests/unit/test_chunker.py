@@ -175,3 +175,17 @@ def test_payload_round_trip():
 
 def test_empty_document():
     assert MarkdownChunker().chunk(parsed("", [])) == []
+
+
+def test_parsed_doc_survives_a_json_round_trip():
+    import json
+
+    elements = [element(0, ElementKind.TEXT, "Body.", page=2)]
+    original = parsed(f"{sentinel(0)}\nBody.", elements)
+
+    restored = ParsedDoc.from_dict(json.loads(json.dumps(original.to_dict())))
+
+    assert restored == original
+    assert MarkdownChunker(min_chars=1).chunk(restored) == MarkdownChunker(
+        min_chars=1
+    ).chunk(original)

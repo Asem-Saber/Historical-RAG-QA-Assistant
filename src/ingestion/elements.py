@@ -102,6 +102,22 @@ class ParsedDoc:
         data.pop("elements")
         return data
 
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "ParsedDoc":
+        return cls(
+            document_id=data["document_id"],
+            user_id=data["user_id"],
+            content_hash=data["content_hash"],
+            source=data["source"],
+            n_pages=data["n_pages"],
+            rtl=data["rtl"],
+            markdown=data["markdown"],
+            elements=[Element.from_dict(e) for e in data.get("elements") or []],
+        )
+
 
 @dataclass(slots=True)
 class Chunk:
