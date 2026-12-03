@@ -22,10 +22,15 @@ temporal:
   host: 127.0.0.1
   port: 7233
   task_queue: document-ingestion-queue
+  # Parsing holds ~2GB of models; five concurrent parses would need 10GB.
+  max_concurrent_activities: 2
+  max_concurrent_workflow_tasks: 20
+  heartbeat_seconds: 15
 
 ingestion:
   max_upload_bytes: 104857600
-  max_pdf_pages: 250
+  max_pdf_pages: 1000
+  page_batch_size: 50
 
   table_mode: accurate
   images_scale: 2.0

@@ -91,6 +91,9 @@ TEMPORAL_ADDRESS = f"{TEMPORAL_HOST}:{TEMPORAL_PORT}"
 TEMPORAL_TASK_QUEUE = _env(
     "TEMPORAL_TASK_QUEUE", TEMPORAL_CONFIG.get("task_queue", "document-ingestion-queue")
 )
+MAX_CONCURRENT_ACTIVITIES = int(TEMPORAL_CONFIG.get("max_concurrent_activities", 2))
+MAX_CONCURRENT_WORKFLOW_TASKS = int(TEMPORAL_CONFIG.get("max_concurrent_workflow_tasks", 20))
+HEARTBEAT_SECONDS = int(TEMPORAL_CONFIG.get("heartbeat_seconds", 15))
 
 
 S3_ACCESS_KEY = _env("SEAWEEDFS_ACCESS_KEY", "")
@@ -100,8 +103,9 @@ S3_BUCKET = _env("SEAWEEDFS_BUCKET", "rag-uploads")
 S3_REGION = _env("SEAWEEDFS_REGION", "us-east-1")
 
 
-MAX_UPLOAD_BYTES = int(INGESTION_CONFIG.get("max_upload_bytes", 104857600))
-MAX_PDF_PAGES = int(INGESTION_CONFIG.get("max_pdf_pages", 250))
+MAX_UPLOAD_BYTES = int(_env("MAX_UPLOAD_BYTES", INGESTION_CONFIG.get("max_upload_bytes", 104857600)))
+MAX_PDF_PAGES = int(_env("MAX_PDF_PAGES", INGESTION_CONFIG.get("max_pdf_pages", 1000)))
+PAGE_BATCH_SIZE = int(_env("PAGE_BATCH_SIZE", INGESTION_CONFIG.get("page_batch_size", 50)))
 
 TABLE_MODE = str(INGESTION_CONFIG.get("table_mode", "accurate")).lower()
 IMAGES_SCALE = float(INGESTION_CONFIG.get("images_scale", 2.0))
