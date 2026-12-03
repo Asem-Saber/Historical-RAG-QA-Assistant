@@ -145,6 +145,17 @@ def _delete_prefix(bucket: str, prefix: str) -> int:
     return len(keys)
 
 
+def put_bytes_sync(
+    key: str,
+    data: bytes,
+    bucket: str = S3_BUCKET,
+    content_type: str = "application/octet-stream",
+) -> str:
+    # For callers already on a worker thread, such as the parser's image
+    # callback, where awaiting is not possible.
+    return _put_bytes(key, data, bucket, content_type)
+
+
 async def ensure_bucket(bucket: str = S3_BUCKET) -> None:
     await asyncio.to_thread(_ensure_bucket, bucket)
 
