@@ -1,6 +1,8 @@
+import gc
 import hashlib
 import logging
 import re
+from collections.abc import Callable
 from io import BytesIO
 from pathlib import Path
 
@@ -20,7 +22,7 @@ from docling_core.types.doc import (
 )
 from docling_core.types.doc.document import DoclingDocument
 
-from src.core.config import MAX_PDF_PAGES, MAX_UPLOAD_BYTES
+from src.core.config import MAX_PDF_PAGES, MAX_UPLOAD_BYTES, PAGE_BATCH_SIZE
 from src.ingestion.converter import DECORATIVE_MARKER, get_converter
 from src.ingestion.elements import (
     BODY_KINDS,
@@ -32,6 +34,8 @@ from src.ingestion.elements import (
 from src.ingestion.text_cleaner import fix_arabic_digit_runs, is_rtl, normalize_text
 
 log = logging.getLogger(__name__)
+
+ImageSink = Callable[[int, bytes], str | None]
 
 PDF_MIME = "application/pdf"
 PDF_MAGIC = b"%PDF-"
@@ -94,18 +98,19 @@ def _bbox_of(item: DocItem) -> list[float] | None:
 
 
 def _picture_description(item: PictureItem) -> str | None:
-    text = None
-    for annotation in getattr(item, "annotations", None) or []:
-        candidate = getattr(annotation, "text", None)
-        if candidate and str(candidate).strip():
-            text = str(candidate).strip()
-            break
+    # meta first: item.annotations is deprecated in docling but still
+    # populated, so it stays as a fallback for older versions.
+    meta = getattr(item, "meta", None)
+    description = getattr(meta, "description", None) if meta else None
+    candidate = getattr(description, "text", None) if description else None
+    text = candidate.strip() if candidate else None
 
-    if text is None:
-        meta = getattr(item, "meta", None)
-        description = getattr(meta, "description", None) if meta else None
-        candidate = getattr(description, "text", None) if description else None
-        text = candidate.strip() if candidate else None
+    if not text:
+        for annotation in getattr(item, "annotations", None) or []:
+            candidate = getattr(annotation, "text", None)
+            if candidate and str(candidate).strip():
+                text = str(candidate).strip()
+                break
 
     if not text:
         return None
@@ -120,9 +125,14 @@ def _table_shape(item: TableItem) -> tuple[int, int]:
 
 
 class MarkdownBuilder:
-    def __init__(self, doc: DoclingDocument, assets_dir: Path | None, rtl: bool, fix_digits: bool):
-        self.doc = doc
-        self.assets_dir = assets_dir
+    def __init__(
+        self,
+        on_image: ImageSink | None = None,
+        rtl: bool = False,
+        fix_digits: bool = False,
+    ) -> None:
+        self.doc: DoclingDocument | None = None
+        self.on_image = on_image
         self.rtl = rtl
         self.fix_digits = fix_digits
         self.blocks: list[str] = []
@@ -218,19 +228,9 @@ class MarkdownBuilder:
         caption = self.clean(item.caption_text(self.doc)) or None
         description = _picture_description(item)
 
-        relative: str | None = None
-        if self.assets_dir is not None:
-            try:
-                image = item.get_image(self.doc)
-            except Exception:
-                image = None
-            if image is not None:
-                images_dir = self.assets_dir / "images"
-                images_dir.mkdir(parents=True, exist_ok=True)
-                image.save(images_dir / f"picture-{index}.png", "PNG")
-                relative = f"images/picture-{index}.png"
+        stored = self._store_image(item, index)
 
-        lines = [f"![picture-{index}]({relative or ''})"]
+        lines = [f"![picture-{index}]({stored or ''})"]
         if caption:
             lines.append(f"**{caption}**")
         if description:
@@ -243,42 +243,55 @@ class MarkdownBuilder:
             text=description or caption or "",
             caption=caption,
             description=description,
-            image_path=relative,
+            image_path=stored,
         )
+
+    def _store_image(self, item: PictureItem, index: int) -> str | None:
+        # Handed off immediately rather than accumulated: an illustrated book
+        # can hold hundreds of images, and the parse activity already batches
+        # pages to keep resident memory flat.
+        if self.on_image is None:
+            return None
+        try:
+            image = item.get_image(self.doc)
+        except Exception:
+            return None
+        if image is None:
+            return None
+
+        buffer = BytesIO()
+        image.save(buffer, "PNG")
+        try:
+            return self.on_image(index, buffer.getvalue())
+        except Exception:
+            log.warning("could not store picture %d", index, exc_info=True)
+            return None
+
+    def ingest(self, doc: DoclingDocument) -> None:
+        self.doc = doc
+        for item, _level in doc.iterate_items(with_groups=False):
+            if not isinstance(item, DocItem) or item.label in SKIPPED_LABELS:
+                continue
+            if isinstance(item, TitleItem):
+                self.add_heading(item, 1)
+            elif isinstance(item, SectionHeaderItem):
+                self.add_heading(item, getattr(item, "level", 1) + 1)
+            elif isinstance(item, TableItem):
+                self.add_table(item)
+            elif isinstance(item, PictureItem):
+                self.add_picture(item)
+            elif isinstance(item, CodeItem):
+                self.add_code(item)
+            elif isinstance(item, FormulaItem):
+                self.add_formula(item)
+            elif isinstance(item, ListItem):
+                self.add_list_item(item)
+            elif isinstance(item, TextItem):
+                self.add_text(item)
+        self.doc = None
 
     def markdown(self) -> str:
         return "\n\n".join(self.blocks) + "\n"
-
-
-def build_elements(
-    doc: DoclingDocument,
-    assets_dir: Path | None = None,
-    rtl: bool = False,
-    fix_digits: bool = False,
-) -> MarkdownBuilder:
-    builder = MarkdownBuilder(doc, assets_dir, rtl, fix_digits)
-
-    for item, _level in doc.iterate_items(with_groups=False):
-        if not isinstance(item, DocItem) or item.label in SKIPPED_LABELS:
-            continue
-        if isinstance(item, TitleItem):
-            builder.add_heading(item, 1)
-        elif isinstance(item, SectionHeaderItem):
-            builder.add_heading(item, getattr(item, "level", 1) + 1)
-        elif isinstance(item, TableItem):
-            builder.add_table(item)
-        elif isinstance(item, PictureItem):
-            builder.add_picture(item)
-        elif isinstance(item, CodeItem):
-            builder.add_code(item)
-        elif isinstance(item, FormulaItem):
-            builder.add_formula(item)
-        elif isinstance(item, ListItem):
-            builder.add_list_item(item)
-        elif isinstance(item, TextItem):
-            builder.add_text(item)
-
-    return builder
 
 
 def parse(
@@ -286,23 +299,35 @@ def parse(
     source: str,
     document_id: str,
     user_id: str,
-    assets_dir: Path | None = None,
+    on_image: ImageSink | None = None,
     rtl: bool | None = None,
     fix_digits: bool = False,
     describe_pictures: bool | None = None,
+    page_batch_size: int = PAGE_BATCH_SIZE,
+    on_progress: Callable[[int, int], None] | None = None,
 ) -> ParsedDoc:
     pages, detected_rtl = validate(data, source)
     rtl = detected_rtl if rtl is None else rtl
 
     converter = get_converter(rtl=rtl, describe_pictures=describe_pictures)
-    stream = DocumentStream(name=source, stream=BytesIO(data))
+    builder = MarkdownBuilder(on_image, rtl, fix_digits)
 
-    try:
-        doc = converter.convert(stream).document
-    except Exception as exc:
-        raise UnsupportedDocument(f"{source} could not be parsed: {exc}") from exc
+    for start in range(1, pages + 1, max(1, page_batch_size)):
+        end = min(start + page_batch_size - 1, pages)
+        stream = DocumentStream(name=source, stream=BytesIO(data))
+        try:
+            result = converter.convert(stream, page_range=(start, end))
+        except Exception as exc:
+            raise UnsupportedDocument(
+                f"{source} could not be parsed at pages {start}-{end}: {exc}"
+            ) from exc
 
-    builder = build_elements(doc, assets_dir, rtl, fix_digits)
+        builder.ingest(result.document)
+        del result
+        gc.collect()
+
+        if on_progress is not None:
+            on_progress(end, pages)
 
     if not any(e.kind in BODY_KINDS and e.text for e in builder.elements):
         raise UnsupportedDocument(
@@ -314,7 +339,7 @@ def parse(
         user_id=user_id,
         content_hash=content_hash(data),
         source=source,
-        n_pages=len(doc.pages) or pages,
+        n_pages=pages,
         rtl=rtl,
         markdown=builder.markdown(),
         elements=builder.elements,
