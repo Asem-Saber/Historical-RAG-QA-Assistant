@@ -122,6 +122,9 @@ async def run(args: argparse.Namespace) -> int:
             source=path.name,
             document_id=document_id,
             user_id=user_id,
+            on_image=lambda index, png: storage.put_bytes_sync(
+                storage.image_key(user_id, document_id, index), png, content_type="image/png"
+            ),
             rtl=rtl,
             fix_digits=args.fix_digits,
             describe_pictures=args.pictures,
