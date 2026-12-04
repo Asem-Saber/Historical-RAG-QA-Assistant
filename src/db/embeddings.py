@@ -5,7 +5,7 @@ from functools import lru_cache
 from itertools import islice
 from typing import Iterator, Sequence
 
-import httpx
+from openai import AsyncOpenAI, OpenAIError
 
 from src.core.config import (
     EMBEDDING_BATCH_SIZE,
@@ -37,6 +37,24 @@ def batched(items: Sequence, size: int) -> Iterator[list]:
         yield batch
 
 
+@lru_cache(maxsize=2)
+def _client(api_key: str) -> AsyncOpenAI:
+    return AsyncOpenAI(
+        base_url=LLM_BASE_URL,
+        api_key=api_key,
+        timeout=EMBEDDING_TIMEOUT,
+        max_retries=max(0, EMBEDDING_MAX_RETRIES),
+    )
+
+
+def client() -> AsyncOpenAI:
+    if not LLM_API_KEY:
+        raise EmbeddingError(
+            "LITELLM_MASTER_KEY is not set; cannot reach the embedding endpoint"
+        )
+    return _client(LLM_API_KEY)
+
+
 async def embed_dense(
     texts: Sequence[str],
     model: str = EMBEDDING_MODEL,
@@ -45,45 +63,30 @@ async def embed_dense(
 ) -> list[list[float]]:
     if not texts:
         return []
-    if not LLM_API_KEY:
-        raise EmbeddingError("LITELLM_MASTER_KEY is not set; cannot reach the embedding endpoint")
 
+    endpoint = client()
     vectors: list[list[float]] = []
-    headers = {"Authorization": f"Bearer {LLM_API_KEY}"}
 
-    async with httpx.AsyncClient(timeout=EMBEDDING_TIMEOUT) as client:
-        for batch in batched(texts, batch_size):
-            payload = {"model": model, "input": batch, "dimensions": dim}
-            data = await _post(client, f"{LLM_BASE_URL}/embeddings", payload, headers)
+    for batch in batched(texts, batch_size):
+        try:
+            response = await endpoint.embeddings.create(
+                model=model,
+                input=batch,
+                dimensions=dim,
+                encoding_format="float",
+            )
+        except OpenAIError as exc:
+            raise EmbeddingError(f"embedding request failed: {exc}") from exc
 
-            items = sorted(data["data"], key=lambda d: d.get("index", 0))
-            if len(items) != len(batch):
-                raise EmbeddingError(
-                    f"expected {len(batch)} vectors, got {len(items)}"
-                )
-            for item in items:
-                vector = item["embedding"]
-                if len(vector) != dim:
-                    raise EmbeddingError(f"expected dim {dim}, got {len(vector)}")
-                vectors.append(vector)
+        items = sorted(response.data, key=lambda item: item.index)
+        if len(items) != len(batch):
+            raise EmbeddingError(f"expected {len(batch)} vectors, got {len(items)}")
+        for item in items:
+            if len(item.embedding) != dim:
+                raise EmbeddingError(f"expected dim {dim}, got {len(item.embedding)}")
+            vectors.append(list(item.embedding))
 
     return vectors
-
-
-async def _post(
-    client: httpx.AsyncClient, url: str, payload: dict, headers: dict
-) -> dict:
-    last: Exception | None = None
-    for attempt in range(EMBEDDING_MAX_RETRIES):
-        try:
-            response = await client.post(url, json=payload, headers=headers)
-            response.raise_for_status()
-            return response.json()
-        except (httpx.HTTPError, ValueError) as exc:
-            last = exc
-            if attempt + 1 < EMBEDDING_MAX_RETRIES:
-                await asyncio.sleep(2**attempt)
-    raise EmbeddingError(f"embedding request failed: {last}") from last
 
 
 @lru_cache(maxsize=1)
