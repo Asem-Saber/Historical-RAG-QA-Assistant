@@ -1,0 +1,51 @@
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from src.api.routes import auth, documents
+from src.core.config import (
+    API_CORS_ORIGINS,
+    API_TITLE,
+    API_VERSION,
+    JWT_SECRET,
+    setup_logging,
+)
+from src.db import qdrant, storage
+from src.temporal.client import close_shared_client
+
+log = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    setup_logging(console=True)
+    if not JWT_SECRET:
+        raise RuntimeError("JWT_SECRET is not set; the API cannot issue tokens")
+
+    await storage.ensure_bucket()
+    await qdrant.ensure_collection()
+    log.info("api ready")
+    yield
+    await close_shared_client()
+
+
+app = FastAPI(title=API_TITLE, version=API_VERSION, lifespan=lifespan)
+
+if API_CORS_ORIGINS:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=API_CORS_ORIGINS,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+app.include_router(auth.router, prefix="/api/v1")
+app.include_router(documents.router, prefix="/api/v1")
+
+
+@app.get("/health", tags=["meta"])
+async def health() -> dict:
+    return {"status": "ok", "version": API_VERSION}
