@@ -15,7 +15,7 @@ embedding:
   dim: 1024
   batch_size: 96
   timeout: 120
-  max_retries: 3
+  max_retries: 2
   sparse_model: Qdrant/bm25
 
 temporal:
@@ -57,6 +57,20 @@ environment:
   SEAWEEDFS_ENDPOINT_URL: http://localhost:8333
   SEAWEEDFS_BUCKET: rag-uploads
   SEAWEEDFS_REGION: us-east-1
+
+llm:
+  model: chat
+  temperature: 0.2
+  max_tokens: 1200
+  timeout: 120
+  max_retries: 0
+
+retrieval:
+  top_k: 8
+  max_top_k: 50
+  context_tokens: 6000
+  min_score: 0.0
+  max_question_chars: 2000
 
 auth:
   algorithm: HS256

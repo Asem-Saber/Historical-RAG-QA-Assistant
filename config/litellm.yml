@@ -6,7 +6,17 @@ model_list:
 
   - model_name: vision-fallback
     litellm_params:
-      model: openrouter/google/gemini-2.5-flash
+      model: openrouter/google/gemini-3.5-flash
+      api_key: os.environ/OPENROUTER_API_KEY
+
+  - model_name: chat
+    litellm_params:
+      model: openrouter/openai/gpt-4o-mini
+      api_key: os.environ/OPENROUTER_API_KEY
+
+  - model_name: chat-fallback
+    litellm_params:
+      model: openrouter/google/gemini-3.5-flash
       api_key: os.environ/OPENROUTER_API_KEY
 
   - model_name: embedding
@@ -26,6 +36,7 @@ router_settings:
   cooldown_time: 30
   fallbacks:
     - vision: ["vision-fallback"]
+    - chat: ["chat-fallback"]
 
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY
