@@ -2,7 +2,12 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
-from src.core.config import MIN_PASSWORD_LENGTH
+from src.core.config import (
+    MAX_QUESTION_CHARS,
+    MAX_TOP_K,
+    MIN_PASSWORD_LENGTH,
+    TOP_K,
+)
 
 
 class RegisterRequest(BaseModel):
@@ -48,3 +53,32 @@ class UploadResponse(BaseModel):
     document: DocumentResponse
     ingesting: bool
     workflow_id: str | None = None
+
+
+class ChatRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=MAX_QUESTION_CHARS)
+    top_k: int = Field(default=TOP_K, ge=1, le=MAX_TOP_K)
+    document_ids: list[str] | None = Field(default=None, max_length=MAX_TOP_K)
+
+
+class SourceResponse(BaseModel):
+    number: int
+    chunk_id: str
+    document_id: str
+    filename: str
+    content_type: str
+    pages: list[int] = Field(default_factory=list)
+    heading_path: list[str] = Field(default_factory=list)
+    score: float = 0.0
+    image_path: str | None = None
+    content: str = ""
+
+
+class ChatResponse(BaseModel):
+    question: str
+    answer: str
+    grounded: bool
+    model: str = ""
+    usage: dict = Field(default_factory=dict)
+    cited: list[int] = Field(default_factory=list)
+    sources: list[SourceResponse] = Field(default_factory=list)
