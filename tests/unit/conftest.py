@@ -1,11 +1,8 @@
 import pytest
 
-# Unit tests must behave the same on a developer machine with a populated .env
-# and on a clean CI checkout without one. Blanking the credentials by default
-# means a test that needs one has to say so, and no unit test can quietly make
-# a billable API call.
 AMBIENT_SECRETS = (
     ("src.core.security", "JWT_SECRET"),
+    ("src.agent.llm", "LLM_API_KEY"),
     ("src.db.embeddings", "LLM_API_KEY"),
     ("src.ingestion.converter", "LLM_API_KEY"),
 )

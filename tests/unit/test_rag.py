@@ -1,0 +1,177 @@
+import pytest
+
+from src.agent import prompts, rag
+from src.agent.llm import Completion
+from src.agent.rag import Answer, Source
+
+
+def hit(number: int, content: str, score: float = 0.5, document_id: str = "doc1") -> dict:
+    return {
+        "id": f"point-{number}",
+        "score": score,
+        "document_id": document_id,
+        "content": content,
+        "content_type": "text",
+        "pages": [number],
+        "heading_path": ["Section", f"{number}"],
+        "image_path": None,
+    }
+
+
+@pytest.fixture
+def no_db(monkeypatch):
+    async def filenames(document_ids):
+        return {d: f"{d}.pdf" for d in document_ids}
+
+    monkeypatch.setattr(rag, "_filenames", filenames)
+
+
+@pytest.fixture
+def stub_search(monkeypatch):
+    captured: dict = {}
+
+    def install(hits: list[dict]):
+        async def search(question, user_id, limit, document_ids=None):
+            captured.update(
+                question=question, user_id=user_id, limit=limit, document_ids=document_ids
+            )
+            return hits
+
+        monkeypatch.setattr(rag.qdrant, "search", search)
+        return captured
+
+    return install
+
+
+@pytest.fixture
+def stub_llm(monkeypatch):
+    seen: dict = {}
+
+    def install(text: str = "An answer [1]."):
+        async def complete(messages, **kwargs):
+            seen["messages"] = messages
+            return Completion(text=text, model="chat", usage={"total_tokens": 10})
+
+        monkeypatch.setattr(rag, "complete", complete)
+        return seen
+
+    return install
+
+
+def test_format_source_includes_pages_and_section():
+    rendered = prompts.format_source(2, ["Chapter 1", "Method"], [4, 5], "body text")
+    assert rendered.startswith("[2] pages 4, 5 — Chapter 1 > Method")
+    assert "body text" in rendered
+
+
+def test_format_source_without_a_section_or_pages():
+    rendered = prompts.format_source(1, [], [], "body")
+    assert rendered.startswith("[1] page unknown")
+
+
+def test_cited_parses_the_markers():
+    answer = Answer(question="q", text="Alpha [2] and beta [1][2]. Also [10].")
+    assert answer.cited == [1, 2, 10]
+
+
+def test_cited_on_an_uncited_answer():
+    assert Answer(question="q", text="No markers here.").cited == []
+
+
+def test_budget_keeps_the_first_chunks_that_fit(monkeypatch):
+    monkeypatch.setattr(rag, "count_tokens", lambda text: 100)
+    hits = [hit(i, f"chunk {i}") for i in range(1, 11)]
+
+    # three fit: a fourth would take the running total to 400
+    assert len(rag._fit_to_budget(hits, 350)) == 3
+
+
+def test_budget_always_keeps_at_least_one(monkeypatch):
+    monkeypatch.setattr(rag, "count_tokens", lambda text: 10_000)
+    assert len(rag._fit_to_budget([hit(1, "huge")], 100)) == 1
+
+
+async def test_no_results_skips_the_model(stub_search, stub_llm, no_db):
+    stub_search([])
+    seen = stub_llm()
+
+    result = await rag.answer("anything", user_id="u1")
+
+    assert result.grounded is False
+    assert result.text == prompts.NO_CONTEXT
+    assert result.sources == []
+    assert "messages" not in seen, "the model should not be called with no context"
+
+
+async def test_sources_are_numbered_from_one(stub_search, stub_llm, no_db):
+    stub_search([hit(1, "alpha", 0.9), hit(2, "beta", 0.8)])
+    stub_llm()
+
+    result = await rag.answer("q", user_id="u1")
+
+    assert [s.number for s in result.sources] == [1, 2]
+    assert [s.content for s in result.sources] == ["alpha", "beta"]
+    assert result.sources[0].filename == "doc1.pdf"
+
+
+async def test_the_prompt_carries_every_source(stub_search, stub_llm, no_db):
+    stub_search([hit(1, "alpha"), hit(2, "beta")])
+    seen = stub_llm()
+
+    await rag.answer("why?", user_id="u1")
+
+    system, user = seen["messages"]
+    assert system["role"] == "system"
+    assert "only the numbered sources" in system["content"]
+    assert "[1] pages 1" in user["content"]
+    assert "[2] pages 2" in user["content"]
+    assert user["content"].rstrip().endswith("Question: why?")
+
+
+async def test_min_score_drops_weak_hits(stub_search, no_db):
+    stub_search([hit(1, "good", 0.9), hit(2, "noise", 0.01)])
+
+    kept = await rag.retrieve("q", user_id="u1", min_score=0.0)
+    assert len(kept) == 2
+
+    filtered = await rag.retrieve("q", user_id="u1", min_score=0.5)
+    assert [s.content for s in filtered] == ["good"]
+    assert filtered[0].number == 1
+
+
+async def test_tenant_and_document_filters_reach_the_search(stub_search, stub_llm, no_db):
+    captured = stub_search([hit(1, "alpha")])
+    stub_llm()
+
+    await rag.answer("q", user_id="user-7", top_k=3, document_ids=["doc-a"])
+
+    assert captured["user_id"] == "user-7"
+    assert captured["limit"] == 3
+    assert captured["document_ids"] == ["doc-a"]
+
+
+async def test_answer_serialises(stub_search, stub_llm, no_db):
+    stub_search([hit(1, "alpha")])
+    stub_llm("Grounded [1].")
+
+    payload = (await rag.answer("q", user_id="u1")).to_dict()
+
+    assert payload["answer"] == "Grounded [1]."
+    assert payload["grounded"] is True
+    assert payload["sources"][0]["number"] == 1
+    assert payload["model"] == "chat"
+
+
+def test_source_round_trips():
+    source = Source(
+        number=1,
+        chunk_id="c1",
+        document_id="d1",
+        filename="a.pdf",
+        content_type="text",
+        pages=[3],
+        heading_path=["A"],
+        score=0.5,
+        content="body",
+    )
+    assert source.to_dict()["pages"] == [3]
