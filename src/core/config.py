@@ -54,6 +54,8 @@ QDRANT_CONFIG = CONFIG.get("qdrant", {})
 EMBEDDING_CONFIG = CONFIG.get("embedding", {})
 TEMPORAL_CONFIG = CONFIG.get("temporal", {})
 INGESTION_CONFIG = CONFIG.get("ingestion", {})
+AUTH_CONFIG = CONFIG.get("auth", {})
+API_CONFIG = CONFIG.get("api", {})
 
 
 LOG_FILE = resolve_path(PATHS_CONFIG.get("log_file", "logs/quire.log"))
@@ -155,3 +157,16 @@ def setup_logging(log_file: Union[str, Path, None] = LOG_FILE, console: bool = F
     root.setLevel(level)
     for handler in handlers:
         root.addHandler(handler)
+
+
+JWT_SECRET = _env("JWT_SECRET", "")
+JWT_ALGORITHM = str(AUTH_CONFIG.get("algorithm", "HS256"))
+ACCESS_TOKEN_MINUTES = int(AUTH_CONFIG.get("access_token_minutes", 1440))
+MIN_PASSWORD_LENGTH = int(AUTH_CONFIG.get("min_password_length", 8))
+MAX_PASSWORD_BYTES = int(AUTH_CONFIG.get("max_password_bytes", 72))
+
+API_TITLE = str(API_CONFIG.get("title", "Quire"))
+API_VERSION = str(API_CONFIG.get("version", "0.1.0"))
+API_CORS_ORIGINS = list(API_CONFIG.get("cors_origins") or [])
+API_PAGE_SIZE = int(API_CONFIG.get("page_size", 20))
+API_MAX_PAGE_SIZE = int(API_CONFIG.get("max_page_size", 100))
