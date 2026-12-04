@@ -15,6 +15,17 @@ from src.core.security import (
     verify_password,
 )
 
+TEST_SECRET = "unit-test-secret-" + "x" * 32
+OTHER_SECRET = "a-different-secret-" + "y" * 32
+
+
+@pytest.fixture
+def secret(monkeypatch):
+    # Without this the tests read JWT_SECRET from .env, which passes locally
+    # and fails on a clean checkout. Two of them also passed for the wrong
+    # reason in CI: decode raised for the missing secret, not the bad token.
+    monkeypatch.setattr("src.core.security.JWT_SECRET", TEST_SECRET)
+
 
 def test_hash_is_salted_and_verifies():
     first = hash_password("correct horse battery")
@@ -51,35 +62,45 @@ def test_multibyte_passwords_count_bytes_not_characters():
         validate_password("é" * 40)  # 80 bytes
 
 
-def test_token_round_trip():
+def test_token_round_trip(secret):
     token = create_access_token("user-123")
     assert decode_access_token(token) == "user-123"
 
 
-def test_expired_token_is_rejected():
+def test_expired_token_is_rejected(secret):
     token = create_access_token("user-123", expires_minutes=-1)
     with pytest.raises(AuthError):
         decode_access_token(token)
 
 
-def test_token_signed_with_another_secret_is_rejected():
+def test_token_signed_with_another_secret_is_rejected(secret):
     forged = jwt.encode(
-        {"sub": "user-123", "exp": int(time.time()) + 600}, "other-secret", algorithm=JWT_ALGORITHM
+        {"sub": "user-123", "exp": int(time.time()) + 600},
+        OTHER_SECRET,
+        algorithm=JWT_ALGORITHM,
     )
     with pytest.raises(AuthError):
         decode_access_token(forged)
 
 
-def test_unsigned_token_is_rejected():
-    forged = jwt.encode({"sub": "user-123", "exp": int(time.time()) + 600}, "", algorithm="none")
+def test_unsigned_token_is_rejected(secret):
+    forged = jwt.encode(
+        {"sub": "user-123", "exp": int(time.time()) + 600}, "", algorithm="none"
+    )
     with pytest.raises(AuthError):
         decode_access_token(forged)
 
 
-def test_token_without_a_subject_is_rejected():
+def test_token_without_a_subject_is_rejected(secret):
     token = jwt.encode(
-        {"exp": int(time.time()) + 600}, require_secret(), algorithm=JWT_ALGORITHM
+        {"exp": int(time.time()) + 600}, TEST_SECRET, algorithm=JWT_ALGORITHM
     )
+    with pytest.raises(AuthError):
+        decode_access_token(token)
+
+
+def test_token_without_an_expiry_is_rejected(secret):
+    token = jwt.encode({"sub": "user-123"}, TEST_SECRET, algorithm=JWT_ALGORITHM)
     with pytest.raises(AuthError):
         decode_access_token(token)
 
