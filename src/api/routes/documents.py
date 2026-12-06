@@ -1,21 +1,35 @@
+import asyncio
 import hashlib
 import logging
+import mimetypes
+import time
 import uuid
+from collections.abc import AsyncIterator
 
 from fastapi import APIRouter, HTTPException, Query, Response, UploadFile, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 
 from src.api.dependencies import CurrentUser, SessionDep
+from src.api.sse import HEADERS, HEARTBEAT, event
 from src.core.config import (
     API_MAX_PAGE_SIZE,
     API_PAGE_SIZE,
+    EVENTS_HEARTBEAT_SECONDS,
+    EVENTS_POLL_SECONDS,
     MAX_UPLOAD_BYTES,
     TEMPORAL_TASK_QUEUE,
 )
-from src.core.schemas import DocumentResponse, UploadResponse
+from src.core.schemas import (
+    DocumentEvent,
+    DocumentResponse,
+    UploadResponse,
+    public_status,
+)
 from src.db import documents as repo
 from src.db import qdrant, storage
 from src.db.models import Document
+from src.db.session import session_scope
 from src.ingestion.parser import PDF_MIME, UnsupportedDocument, validate
 from src.temporal.client import get_shared_client
 from src.temporal.shared import IngestParams, workflow_id
@@ -121,6 +135,94 @@ async def list_documents(
         .offset(offset)
     )
     return list(found.scalars().all())
+
+
+async def status_rows(user_id: str) -> dict[str, tuple[str, int, str | None]]:
+    async with session_scope() as session:
+        found = await session.execute(
+            select(
+                Document.id,
+                Document.status,
+                Document.chunk_count,
+                Document.error_message,
+            ).where(Document.user_id == user_id)
+        )
+        return {
+            row.id: (public_status(row.status), row.chunk_count, row.error_message)
+            for row in found
+        }
+
+
+async def document_event_stream(user_id: str) -> AsyncIterator[str]:
+    seen: dict[str, tuple[str, int, str | None]] = {}
+    last_sent = time.monotonic()
+
+    while True:
+        current = await status_rows(user_id)
+
+        for document_id, state in current.items():
+            if seen.get(document_id) == state:
+                continue
+            status_value, chunk_count, error_message = state
+            yield event(
+                "status",
+                DocumentEvent(
+                    document_id=document_id,
+                    status=status_value,
+                    chunk_count=chunk_count,
+                    error_message=error_message,
+                ).model_dump(),
+            )
+            last_sent = time.monotonic()
+
+        for document_id in seen.keys() - current.keys():
+            yield event("deleted", {"document_id": document_id})
+            last_sent = time.monotonic()
+
+        seen = current
+
+        if time.monotonic() - last_sent >= EVENTS_HEARTBEAT_SECONDS:
+            yield HEARTBEAT
+            last_sent = time.monotonic()
+
+        await asyncio.sleep(EVENTS_POLL_SECONDS)
+
+
+@router.get("/events")
+async def document_events(user: CurrentUser) -> StreamingResponse:
+    return StreamingResponse(
+        document_event_stream(user.id),
+        media_type="text/event-stream",
+        headers=HEADERS,
+    )
+
+
+def asset_key(user_id: str, document_id: str, key: str) -> str:
+    parts = [part for part in key.replace("\\", "/").split("/") if part]
+    if not parts or any(part in {".", ".."} for part in parts):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "invalid asset key")
+    return storage.document_prefix(user_id, document_id) + "/".join(parts)
+
+
+@router.get("/{document_id}/assets/{key:path}")
+async def get_asset(
+    document_id: str, key: str, user: CurrentUser, session: SessionDep
+) -> Response:
+    document = await session.get(Document, document_id)
+    if document is None or document.user_id != user.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "document not found")
+
+    full_key = asset_key(user.id, document_id, key)
+    try:
+        data = await storage.get_bytes(storage.to_uri(full_key))
+    except storage.ObjectNotFound as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "asset not found") from exc
+
+    return Response(
+        data,
+        media_type=mimetypes.guess_type(full_key)[0] or "application/octet-stream",
+        headers={"Cache-Control": "private, max-age=3600"},
+    )
 
 
 @router.get("/{document_id}", response_model=DocumentResponse)
