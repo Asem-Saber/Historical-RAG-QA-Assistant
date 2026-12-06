@@ -37,16 +37,64 @@ def events(body: str) -> list[tuple[str, dict]]:
 
 
 @pytest.fixture
-async def client():
+def chat_store(monkeypatch):
+    store = SimpleNamespace(sessions={}, messages=[], created=[], touched=[])
+
+    async def get(db, session_id, user_id):
+        found = store.sessions.get(session_id)
+        return found if found is not None and found.user_id == user_id else None
+
+    async def create(db, user_id, title=None, document_ids=None):
+        record = SimpleNamespace(
+            id=f"s{len(store.sessions) + 1}",
+            user_id=user_id,
+            title=title or "New Chat",
+            document_ids=list(document_ids) if document_ids is not None else None,
+        )
+        store.sessions[record.id] = record
+        store.created.append(record)
+        return record
+
+    async def add_message(db, session_id, role, content, sources=None):
+        store.messages.append(
+            SimpleNamespace(
+                session_id=session_id, role=role, content=content, sources=sources
+            )
+        )
+
+    async def touch(db, session_id):
+        store.touched.append(session_id)
+
+    async def persist_answer(session_id, text, sources=None):
+        await add_message(None, session_id, "assistant", text, sources=sources)
+        await touch(None, session_id)
+
+    for name, fn in (("get", get), ("create", create), ("add_message", add_message), ("touch", touch)):
+        monkeypatch.setattr(route.chats, name, fn)
+    monkeypatch.setattr(route, "persist_answer", persist_answer)
+
+    def seed(session_id, user_id="u1", title="Saved", document_ids=None):
+        record = SimpleNamespace(
+            id=session_id, user_id=user_id, title=title, document_ids=document_ids
+        )
+        store.sessions[session_id] = record
+        return record
+
+    store.seed = seed
+    return store
+
+
+@pytest.fixture
+async def client(stub_db, chat_store):
     app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(id="u1")
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as c:
         yield c
-    app.dependency_overrides.clear()
+    app.dependency_overrides.pop(get_current_user, None)
 
 
 @pytest.fixture
-async def anonymous():
+async def anonymous(stub_db):
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as c:
         yield c
@@ -179,9 +227,9 @@ async def test_stream_sends_sources_then_tokens_then_done(
         body = "".join([part async for part in r.aiter_text()])
 
     names = [name for name, _ in events(body)]
-    assert names == ["sources", "token", "token", "done"]
+    assert names == ["start", "sources", "token", "token", "done"]
 
-    parsed = dict(events(body)[:1] + events(body)[-1:])
+    parsed = dict(events(body))
     assert parsed["sources"]["sources"][0]["number"] == 1
     assert parsed["done"]["cited"] == [1]
     assert parsed["done"]["model"] == "upstream/model"
@@ -198,9 +246,9 @@ async def test_stream_without_sources_refuses_without_the_model(
         body = "".join([part async for part in r.aiter_text()])
 
     parsed = events(body)
-    assert [name for name, _ in parsed] == ["sources", "token", "done"]
-    assert parsed[1][1]["text"] == prompts.NO_CONTEXT
-    assert parsed[2][1]["grounded"] is False
+    assert [name for name, _ in parsed] == ["start", "sources", "token", "done"]
+    assert parsed[2][1]["text"] == prompts.NO_CONTEXT
+    assert parsed[3][1]["grounded"] is False
 
 
 async def test_a_mid_stream_failure_becomes_an_error_event(
@@ -214,7 +262,7 @@ async def test_a_mid_stream_failure_becomes_an_error_event(
         body = "".join([part async for part in r.aiter_text()])
 
     parsed = events(body)
-    assert [name for name, _ in parsed] == ["sources", "token", "error"]
+    assert [name for name, _ in parsed] == ["start", "sources", "token", "error"]
     assert "quota gone" not in body
 
 
@@ -233,5 +281,160 @@ async def test_newlines_in_tokens_stay_one_event(client, stub_retrieve, stub_str
     async with client.stream("POST", f"{API}/chat/stream", json={"question": "q"}) as r:
         body = "".join([part async for part in r.aiter_text()])
 
-    assert [name for name, _ in events(body)] == ["sources", "token", "done"]
-    assert events(body)[1][1]["text"] == "line one\nline two"
+    assert [name for name, _ in events(body)] == ["start", "sources", "token", "done"]
+    assert events(body)[2][1]["text"] == "line one\nline two"
+
+
+async def test_a_question_without_a_session_opens_one(
+    client, chat_store, stub_retrieve, stub_complete
+):
+    stub_retrieve([source(1)])
+    stub_complete(Completion(text="ok [1]", model="m"))
+
+    payload = (
+        await client.post(f"{API}/chat", json={"question": "  What drove   the shift? "})
+    ).json()
+
+    created = chat_store.created[0]
+    assert payload["session_id"] == created.id
+    assert created.title == "What drove the shift?"
+
+
+async def test_an_unknown_session_is_not_found(client, chat_store, stub_retrieve):
+    stub_retrieve([source(1)])
+
+    response = await client.post(
+        f"{API}/chat", json={"question": "q", "session_id": "missing"}
+    )
+
+    assert response.status_code == 404
+    assert chat_store.messages == []
+
+
+async def test_another_users_session_is_not_found(client, chat_store, stub_retrieve):
+    chat_store.seed("s9", user_id="u2")
+    stub_retrieve([source(1)])
+
+    response = await client.post(
+        f"{API}/chat", json={"question": "q", "session_id": "s9"}
+    )
+
+    assert response.status_code == 404
+
+
+async def test_an_explicit_scope_is_stored_on_the_session(
+    client, chat_store, stub_retrieve, stub_complete
+):
+    saved = chat_store.seed("s1", document_ids=["old"])
+    captured = stub_retrieve([source(1)])
+    stub_complete(Completion(text="ok [1]", model="m"))
+
+    await client.post(
+        f"{API}/chat",
+        json={"question": "q", "session_id": "s1", "document_ids": ["doc-a"]},
+    )
+
+    assert captured["document_ids"] == ["doc-a"]
+    assert saved.document_ids == ["doc-a"]
+
+
+async def test_an_omitted_scope_reuses_the_session_scope(
+    client, chat_store, stub_retrieve, stub_complete
+):
+    chat_store.seed("s1", document_ids=["doc-b"])
+    captured = stub_retrieve([source(1)])
+    stub_complete(Completion(text="ok [1]", model="m"))
+
+    await client.post(f"{API}/chat", json={"question": "q", "session_id": "s1"})
+
+    assert captured["document_ids"] == ["doc-b"]
+
+
+async def test_an_explicit_null_scope_clears_the_session_scope(
+    client, chat_store, stub_retrieve, stub_complete
+):
+    saved = chat_store.seed("s1", document_ids=["doc-b"])
+    captured = stub_retrieve([source(1)])
+    stub_complete(Completion(text="ok [1]", model="m"))
+
+    await client.post(
+        f"{API}/chat",
+        json={"question": "q", "session_id": "s1", "document_ids": None},
+    )
+
+    assert captured["document_ids"] is None
+    assert saved.document_ids is None
+
+
+async def test_both_turns_are_persisted(
+    client, chat_store, stub_retrieve, stub_complete
+):
+    stub_retrieve([source(1, "alpha")])
+    stub_complete(Completion(text="Alpha [1].", model="m"))
+
+    await client.post(f"{API}/chat", json={"question": "why?"})
+
+    assert [(m.role, m.content) for m in chat_store.messages] == [
+        ("user", "why?"),
+        ("assistant", "Alpha [1]."),
+    ]
+    assert chat_store.messages[1].sources[0]["content"] == "alpha"
+
+
+async def test_a_failed_completion_leaves_only_the_question(
+    client, chat_store, stub_retrieve, stub_complete
+):
+    stub_retrieve([source(1)])
+    stub_complete(RateLimited("slow down"))
+
+    response = await client.post(f"{API}/chat", json={"question": "q"})
+
+    assert response.status_code == 429
+    assert [m.role for m in chat_store.messages] == ["user"]
+
+
+async def test_stream_announces_the_session_before_the_sources(
+    client, chat_store, stub_retrieve, stub_stream
+):
+    stub_retrieve([source(1)])
+    stub_stream(["One ", "[1]."])
+
+    async with client.stream(
+        "POST", f"{API}/chat/stream", json={"question": "What drove the shift?"}
+    ) as r:
+        body = "".join([part async for part in r.aiter_text()])
+
+    name, payload = events(body)[0]
+    assert name == "start"
+    assert payload == {
+        "session_id": chat_store.created[0].id,
+        "title": "What drove the shift?",
+    }
+
+
+async def test_stream_persists_the_answer_with_its_sources(
+    client, chat_store, stub_retrieve, stub_stream
+):
+    stub_retrieve([source(1, "alpha")])
+    stub_stream(["One ", "[1]."])
+
+    async with client.stream("POST", f"{API}/chat/stream", json={"question": "q"}) as r:
+        await r.aread()
+
+    assert [(m.role, m.content) for m in chat_store.messages] == [
+        ("user", "q"),
+        ("assistant", "One [1]."),
+    ]
+    assert chat_store.messages[1].sources[0]["content"] == "alpha"
+
+
+async def test_a_mid_stream_failure_persists_nothing(
+    client, chat_store, stub_retrieve, stub_stream
+):
+    stub_retrieve([source(1)])
+    stub_stream(["partial "], error=RateLimited("quota gone"))
+
+    async with client.stream("POST", f"{API}/chat/stream", json={"question": "q"}) as r:
+        await r.aread()
+
+    assert [m.role for m in chat_store.messages] == ["user"]

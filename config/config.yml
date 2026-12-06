@@ -86,3 +86,6 @@ api:
     - http://localhost:3000
   page_size: 20
   max_page_size: 100
+  chat_title_chars: 60
+  events_poll_seconds: 2.0
+  events_heartbeat_seconds: 15.0

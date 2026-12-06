@@ -1,28 +1,22 @@
-import json
 import logging
 
 from fastapi import APIRouter, HTTPException, status
 from fastapi.responses import StreamingResponse
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.agent import prompts, rag
 from src.agent.llm import LLMError, NotConfigured, RateLimited, stream
-from src.api.dependencies import CurrentUser
+from src.api.dependencies import CurrentUser, SessionDep
+from src.api.sse import HEADERS, event
 from src.core.schemas import ChatRequest, ChatResponse, SourceResponse
+from src.db import chats
 from src.db.embeddings import EmbeddingError
+from src.db.models import ChatSession
+from src.db.session import session_scope
 
 log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/chat", tags=["chat"])
-
-SSE_HEADERS = {
-    "Cache-Control": "no-cache",
-    "Connection": "keep-alive",
-    "X-Accel-Buffering": "no",
-}
-
-
-def event(name: str, payload: dict) -> str:
-    return f"event: {name}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
 
 def upstream_error(exc: Exception) -> HTTPException:
@@ -33,26 +27,73 @@ def upstream_error(exc: Exception) -> HTTPException:
     return HTTPException(status.HTTP_502_BAD_GATEWAY, "the model could not be reached")
 
 
-async def gather_sources(request: ChatRequest, user_id: str) -> list[rag.Source]:
+async def load_session(
+    db: AsyncSession, request: ChatRequest, user_id: str
+) -> tuple[ChatSession | None, list[str] | None]:
+    existing = None
+    if request.session_id:
+        existing = await chats.get(db, request.session_id, user_id)
+        if existing is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "chat session not found")
+
+    if request.scopes_documents:
+        return existing, request.document_ids
+    return existing, existing.document_ids if existing else None
+
+
+async def open_turn(
+    db: AsyncSession, request: ChatRequest, user_id: str, existing: ChatSession | None
+) -> ChatSession:
+    chat_session = existing or await chats.create(
+        db, user_id, title=chats.derive_title(request.question)
+    )
+    if request.scopes_documents:
+        chat_session.document_ids = request.document_ids
+
+    await chats.add_message(db, chat_session.id, "user", request.question)
+    await chats.touch(db, chat_session.id)
+    await db.commit()
+    return chat_session
+
+
+async def gather_sources(
+    request: ChatRequest, user_id: str, document_ids: list[str] | None
+) -> list[rag.Source]:
     try:
         return await rag.retrieve(
             request.question,
             user_id,
             top_k=request.top_k,
-            document_ids=request.document_ids,
+            document_ids=document_ids,
         )
     except (EmbeddingError, LLMError) as exc:
         log.warning("retrieval failed for %s: %s", user_id, exc)
         raise upstream_error(exc) from exc
 
 
+async def persist_answer(
+    session_id: str, text: str, sources: list[dict] | None = None
+) -> None:
+    async with session_scope() as db:
+        await chats.add_message(db, session_id, "assistant", text, sources=sources)
+        await chats.touch(db, session_id)
+
+
 @router.post("", response_model=ChatResponse)
-async def chat(request: ChatRequest, user: CurrentUser) -> ChatResponse:
-    sources = await gather_sources(request, user.id)
+async def chat(request: ChatRequest, user: CurrentUser, db: SessionDep) -> ChatResponse:
+    existing, document_ids = await load_session(db, request, user.id)
+    sources = await gather_sources(request, user.id, document_ids)
+    chat_session = await open_turn(db, request, user.id, existing)
 
     if not sources:
+        await chats.add_message(
+            db, chat_session.id, "assistant", prompts.NO_CONTEXT, sources=[]
+        )
         return ChatResponse(
-            question=request.question, answer=prompts.NO_CONTEXT, grounded=False
+            question=request.question,
+            answer=prompts.NO_CONTEXT,
+            grounded=False,
+            session_id=chat_session.id,
         )
 
     try:
@@ -61,25 +102,41 @@ async def chat(request: ChatRequest, user: CurrentUser) -> ChatResponse:
         log.warning("completion failed for %s: %s", user.id, exc)
         raise upstream_error(exc) from exc
 
+    rendered = [source.to_dict() for source in sources]
+    await chats.add_message(
+        db, chat_session.id, "assistant", completion.text, sources=rendered
+    )
+
     return ChatResponse(
         question=request.question,
         answer=completion.text,
         grounded=True,
+        session_id=chat_session.id,
         model=completion.model,
         usage=completion.usage,
         cited=rag.cited(completion.text),
-        sources=[SourceResponse(**source.to_dict()) for source in sources],
+        sources=[SourceResponse(**source) for source in rendered],
     )
 
 
 @router.post("/stream")
-async def chat_stream(request: ChatRequest, user: CurrentUser) -> StreamingResponse:
-    sources = await gather_sources(request, user.id)
+async def chat_stream(
+    request: ChatRequest, user: CurrentUser, db: SessionDep
+) -> StreamingResponse:
+    existing, document_ids = await load_session(db, request, user.id)
+    sources = await gather_sources(request, user.id, document_ids)
+    chat_session = await open_turn(db, request, user.id, existing)
+
+    session_id = chat_session.id
+    title = chat_session.title
+    rendered = [source.to_dict() for source in sources]
 
     async def events():
-        yield event("sources", {"sources": [source.to_dict() for source in sources]})
+        yield event("start", {"session_id": session_id, "title": title})
+        yield event("sources", {"sources": rendered})
 
         if not sources:
+            await persist_answer(session_id, prompts.NO_CONTEXT, sources=[])
             yield event("token", {"text": prompts.NO_CONTEXT})
             yield event("done", {"grounded": False, "model": "", "usage": {}, "cited": []})
             return
@@ -97,16 +154,19 @@ async def chat_stream(request: ChatRequest, user: CurrentUser) -> StreamingRespo
             yield event("error", {"detail": "the model could not be reached"})
             return
 
+        answer = "".join(parts)
+        await persist_answer(session_id, answer, sources=rendered)
+
         yield event(
             "done",
             {
                 "grounded": True,
                 "model": info.get("model", ""),
                 "usage": info.get("usage", {}),
-                "cited": rag.cited("".join(parts)),
+                "cited": rag.cited(answer),
             },
         )
 
     return StreamingResponse(
-        events(), media_type="text/event-stream", headers=SSE_HEADERS
+        events(), media_type="text/event-stream", headers=HEADERS
     )

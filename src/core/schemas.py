@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from src.core.config import (
     MAX_QUESTION_CHARS,
@@ -8,6 +8,27 @@ from src.core.config import (
     MIN_PASSWORD_LENGTH,
     TOP_K,
 )
+from src.db.models import DocumentStatus
+
+PENDING = "Pending"
+READY = "Ready"
+FAILED = "Failed"
+
+PUBLIC_STATUS = {
+    DocumentStatus.PENDING: PENDING,
+    DocumentStatus.PARSING: PENDING,
+    DocumentStatus.CHUNKING: PENDING,
+    DocumentStatus.INDEXING: PENDING,
+    DocumentStatus.READY: READY,
+    DocumentStatus.FAILED: FAILED,
+}
+
+
+def public_status(value: str) -> str:
+    try:
+        return PUBLIC_STATUS[DocumentStatus(value)]
+    except ValueError:
+        return PENDING
 
 
 class RegisterRequest(BaseModel):
@@ -48,6 +69,11 @@ class DocumentResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
 
+    @field_validator("status", mode="before")
+    @classmethod
+    def collapse_status(cls, value: str) -> str:
+        return public_status(value)
+
 
 class UploadResponse(BaseModel):
     document: DocumentResponse
@@ -59,6 +85,11 @@ class ChatRequest(BaseModel):
     question: str = Field(min_length=1, max_length=MAX_QUESTION_CHARS)
     top_k: int = Field(default=TOP_K, ge=1, le=MAX_TOP_K)
     document_ids: list[str] | None = Field(default=None, max_length=MAX_TOP_K)
+    session_id: str | None = None
+
+    @property
+    def scopes_documents(self) -> bool:
+        return "document_ids" in self.model_fields_set
 
 
 class SourceResponse(BaseModel):
@@ -78,7 +109,49 @@ class ChatResponse(BaseModel):
     question: str
     answer: str
     grounded: bool
+    session_id: str
     model: str = ""
     usage: dict = Field(default_factory=dict)
     cited: list[int] = Field(default_factory=list)
     sources: list[SourceResponse] = Field(default_factory=list)
+
+
+class ChatSessionCreate(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=255)
+    document_ids: list[str] | None = None
+
+
+class ChatSessionUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=255)
+    document_ids: list[str] | None = None
+
+
+class ChatSessionResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    title: str
+    document_ids: list[str] | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ChatMessageResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    role: str
+    content: str
+    sources: list[SourceResponse] | None = None
+    created_at: datetime
+
+
+class ChatSessionDetail(ChatSessionResponse):
+    messages: list[ChatMessageResponse] = Field(default_factory=list)
+
+
+class DocumentEvent(BaseModel):
+    document_id: str
+    status: str
+    chunk_count: int = 0
+    error_message: str | None = None

@@ -160,7 +160,7 @@ async def test_upload_accepts_a_pdf_and_starts_a_workflow(
     assert response.status_code == 202, response.text
     body = response.json()
     assert body["ingesting"] is True
-    assert body["document"]["status"] == "PENDING"
+    assert body["document"]["status"] == "Pending"
     assert body["document"]["filename"] == "report.pdf"
     assert len(body["document"]["content_hash"]) == 64
     assert fake_infra == [f"ingest-{body['document']['id']}"]

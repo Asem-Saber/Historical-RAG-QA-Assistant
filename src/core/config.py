@@ -172,6 +172,9 @@ API_VERSION = str(API_CONFIG.get("version", "0.1.0"))
 API_CORS_ORIGINS = list(API_CONFIG.get("cors_origins") or [])
 API_PAGE_SIZE = int(API_CONFIG.get("page_size", 20))
 API_MAX_PAGE_SIZE = int(API_CONFIG.get("max_page_size", 100))
+CHAT_TITLE_CHARS = int(API_CONFIG.get("chat_title_chars", 60))
+EVENTS_POLL_SECONDS = float(API_CONFIG.get("events_poll_seconds", 2.0))
+EVENTS_HEARTBEAT_SECONDS = float(API_CONFIG.get("events_heartbeat_seconds", 15.0))
 
 
 LLM_MODEL = _env("LLM_MODEL", LLM_CONFIG.get("model") or "chat")
