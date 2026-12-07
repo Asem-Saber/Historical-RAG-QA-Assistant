@@ -5,7 +5,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from src.core.config import CHAT_TITLE_CHARS
+from src.core.config import CHAT_MEMORY_MESSAGES, CHAT_TITLE_CHARS
 from src.db.models import ChatMessage, ChatSession
 
 DEFAULT_TITLE = "New Chat"
@@ -25,11 +25,13 @@ async def create(
     user_id: str,
     title: str | None = None,
     document_ids: Sequence[str] | None = None,
+    remember: bool = False,
 ) -> ChatSession:
     record = ChatSession(
         user_id=user_id,
         title=title or DEFAULT_TITLE,
         document_ids=list(document_ids) if document_ids is not None else None,
+        remember=remember,
     )
     session.add(record)
     await session.flush()
@@ -88,6 +90,20 @@ async def add_message(
     session.add(message)
     await session.flush()
     return message
+
+
+async def recent_messages(
+    session: AsyncSession, session_id: str, limit: int = CHAT_MEMORY_MESSAGES
+) -> list[ChatMessage]:
+    if limit <= 0:
+        return []
+    found = await session.execute(
+        select(ChatMessage)
+        .where(ChatMessage.session_id == session_id)
+        .order_by(ChatMessage.created_at.desc(), ChatMessage.id.desc())
+        .limit(limit)
+    )
+    return list(reversed(found.scalars().all()))
 
 
 async def touch(session: AsyncSession, session_id: str) -> None:

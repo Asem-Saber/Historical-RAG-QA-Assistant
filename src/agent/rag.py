@@ -128,15 +128,26 @@ async def retrieve(
     ]
 
 
-def build_messages(question: str, sources: Sequence[Source]) -> list[dict[str, str]]:
+def build_messages(
+    question: str,
+    sources: Sequence[Source],
+    history: Sequence[tuple[str, str]] = (),
+) -> list[dict[str, str]]:
     rendered = [
         prompts.format_source(s.number, s.heading_path, s.pages, s.content)
         for s in sources
     ]
-    return [
-        {"role": "system", "content": prompts.SYSTEM},
-        {"role": "user", "content": prompts.build_user_message(question, rendered)},
-    ]
+
+    system = prompts.SYSTEM if not history else f"{prompts.SYSTEM}\n\n{prompts.MEMORY}"
+    messages = [{"role": "system", "content": system}]
+    for role, content in history:
+        text = prompts.strip_citations(content) if role == "assistant" else content
+        messages.append({"role": role, "content": text})
+
+    messages.append(
+        {"role": "user", "content": prompts.build_user_message(question, rendered)}
+    )
+    return messages
 
 
 async def answer(

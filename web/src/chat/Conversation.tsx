@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { type ReactNode, useEffect, useRef } from 'react'
 import type { ChatMessageResponse } from '../api/types'
 import { Spinner } from '../ui/Spinner'
 import { Answer } from './Answer'
@@ -10,9 +10,10 @@ interface Props {
   live: LiveTurn | null
   loading: boolean
   onRetry: (question: string) => void
+  memory?: ReactNode
 }
 
-export function Conversation({ title, messages, live, loading, onRetry }: Props) {
+export function Conversation({ title, messages, live, loading, onRetry, memory }: Props) {
   const tail = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -36,9 +37,10 @@ export function Conversation({ title, messages, live, loading, onRetry }: Props)
     <div className="flex-1 overflow-y-auto">
       <div className="mx-auto w-full max-w-[72ch] px-8 py-10">
         {title ? (
-          <h1 className="font-read border-rule mb-10 border-b pb-4 text-2xl font-light">
-            {title}
-          </h1>
+          <div className="border-rule mb-10 flex items-start justify-between gap-6 border-b pb-4">
+            <h1 className="font-read text-2xl font-light">{title}</h1>
+            {memory}
+          </div>
         ) : null}
 
         <div className="flex flex-col gap-10">

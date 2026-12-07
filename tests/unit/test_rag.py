@@ -128,6 +128,46 @@ async def test_the_prompt_carries_every_source(stub_search, stub_llm, no_db):
     assert user["content"].rstrip().endswith("Question: why?")
 
 
+def test_no_history_leaves_the_prompt_two_messages():
+    messages = rag.build_messages("why?", [Source(1, "c1", "doc1", "a.pdf", "text")])
+
+    assert [m["role"] for m in messages] == ["system", "user"]
+    assert prompts.MEMORY not in messages[0]["content"]
+
+
+def test_history_becomes_turns_before_the_question():
+    messages = rag.build_messages(
+        "and the second one?",
+        [Source(1, "c1", "doc1", "a.pdf", "text")],
+        history=[("user", "what was the first?"), ("assistant", "The first was alpha [1].")],
+    )
+
+    assert [m["role"] for m in messages] == ["system", "user", "assistant", "user"]
+    assert prompts.MEMORY in messages[0]["content"]
+    assert messages[1]["content"] == "what was the first?"
+    assert messages[3]["content"].rstrip().endswith("Question: and the second one?")
+
+
+def test_old_citations_are_stripped_from_remembered_answers():
+    messages = rag.build_messages(
+        "go on",
+        [Source(1, "c1", "doc1", "a.pdf", "text")],
+        history=[("assistant", "Margin rose [1] on freight [2][3].")],
+    )
+
+    assert messages[1]["content"] == "Margin rose on freight."
+
+
+def test_a_remembered_question_keeps_its_own_brackets():
+    messages = rag.build_messages(
+        "go on",
+        [Source(1, "c1", "doc1", "a.pdf", "text")],
+        history=[("user", "what does [2] mean?")],
+    )
+
+    assert messages[1]["content"] == "what does [2] mean?"
+
+
 async def test_min_score_drops_weak_hits(stub_search, no_db):
     stub_search([hit(1, "good", 0.9), hit(2, "noise", 0.01)])
 

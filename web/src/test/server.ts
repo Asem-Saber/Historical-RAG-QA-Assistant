@@ -36,6 +36,7 @@ export function aSession(overrides: Partial<ChatSessionResponse> = {}): ChatSess
     id: 's1',
     title: 'Q3 revenue',
     document_ids: null,
+    remember: false,
     created_at: '2026-12-01T09:00:00Z',
     updated_at: '2026-12-01T09:00:00Z',
     ...overrides,

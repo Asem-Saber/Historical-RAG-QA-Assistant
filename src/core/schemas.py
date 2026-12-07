@@ -119,11 +119,13 @@ class ChatResponse(BaseModel):
 class ChatSessionCreate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=255)
     document_ids: list[str] | None = None
+    remember: bool = False
 
 
 class ChatSessionUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=255)
     document_ids: list[str] | None = None
+    remember: bool | None = None
 
 
 class ChatSessionResponse(BaseModel):
@@ -132,6 +134,7 @@ class ChatSessionResponse(BaseModel):
     id: str
     title: str
     document_ids: list[str] | None = None
+    remember: bool = False
     created_at: datetime
     updated_at: datetime
 

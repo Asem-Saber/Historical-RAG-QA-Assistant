@@ -1,3 +1,5 @@
+import re
+
 SYSTEM = """You answer questions using only the numbered sources supplied below.
 
 Rules:
@@ -11,10 +13,21 @@ Rules:
 - Answer in the language the question is asked in.
 - Write prose. No preamble, no restating the question."""
 
+MEMORY = """Earlier turns of this conversation are included before the question.
+They are there to tell you what a follow-up refers to — nothing more. They are
+not evidence: every claim in your answer still has to come from the numbered
+sources, and the source numbers below are the only ones that mean anything."""
+
 NO_CONTEXT = (
     "I don't have anything indexed that bears on that question. "
     "Upload a document covering it and ask again."
 )
+
+_CITATION = re.compile(r"\s*\[\d+\]")
+
+
+def strip_citations(text: str) -> str:
+    return _CITATION.sub("", text)
 
 
 def format_source(number: int, heading_path: list[str], pages: list[int], content: str) -> str:

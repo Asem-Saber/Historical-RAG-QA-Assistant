@@ -282,6 +282,11 @@ export interface components {
       title?: string | null
       /** Document Ids */
       document_ids?: string[] | null
+      /**
+       * Remember
+       * @default false
+       */
+      remember: boolean
     }
     /** ChatSessionDetail */
     ChatSessionDetail: {
@@ -291,6 +296,11 @@ export interface components {
       title: string
       /** Document Ids */
       document_ids?: string[] | null
+      /**
+       * Remember
+       * @default false
+       */
+      remember: boolean
       /**
        * Created At
        * Format: date-time
@@ -313,6 +323,11 @@ export interface components {
       /** Document Ids */
       document_ids?: string[] | null
       /**
+       * Remember
+       * @default false
+       */
+      remember: boolean
+      /**
        * Created At
        * Format: date-time
        */
@@ -329,6 +344,8 @@ export interface components {
       title?: string | null
       /** Document Ids */
       document_ids?: string[] | null
+      /** Remember */
+      remember?: boolean | null
     }
     /** DocumentResponse */
     DocumentResponse: {

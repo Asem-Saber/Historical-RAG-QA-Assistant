@@ -56,6 +56,15 @@ async def open_turn(
     return chat_session
 
 
+async def gather_history(
+    db: AsyncSession, existing: ChatSession | None
+) -> list[tuple[str, str]]:
+    if existing is None or not existing.remember:
+        return []
+    prior = await chats.recent_messages(db, existing.id)
+    return [(message.role, message.content) for message in prior]
+
+
 async def gather_sources(
     request: ChatRequest, user_id: str, document_ids: list[str] | None
 ) -> list[rag.Source]:
@@ -82,6 +91,7 @@ async def persist_answer(
 @router.post("", response_model=ChatResponse)
 async def chat(request: ChatRequest, user: CurrentUser, db: SessionDep) -> ChatResponse:
     existing, document_ids = await load_session(db, request, user.id)
+    history = await gather_history(db, existing)
     sources = await gather_sources(request, user.id, document_ids)
     chat_session = await open_turn(db, request, user.id, existing)
 
@@ -97,7 +107,9 @@ async def chat(request: ChatRequest, user: CurrentUser, db: SessionDep) -> ChatR
         )
 
     try:
-        completion = await rag.complete(rag.build_messages(request.question, sources))
+        completion = await rag.complete(
+            rag.build_messages(request.question, sources, history)
+        )
     except LLMError as exc:
         log.warning("completion failed for %s: %s", user.id, exc)
         raise upstream_error(exc) from exc
@@ -124,6 +136,7 @@ async def chat_stream(
     request: ChatRequest, user: CurrentUser, db: SessionDep
 ) -> StreamingResponse:
     existing, document_ids = await load_session(db, request, user.id)
+    history = await gather_history(db, existing)
     sources = await gather_sources(request, user.id, document_ids)
     chat_session = await open_turn(db, request, user.id, existing)
 
@@ -145,7 +158,7 @@ async def chat_stream(
         parts: list[str] = []
         try:
             async for piece in stream(
-                rag.build_messages(request.question, sources), info=info
+                rag.build_messages(request.question, sources, history), info=info
             ):
                 parts.append(piece)
                 yield event("token", {"text": piece})

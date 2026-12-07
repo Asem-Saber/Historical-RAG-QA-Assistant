@@ -44,12 +44,13 @@ def chat_store(monkeypatch):
         found = store.sessions.get(session_id)
         return found if found is not None and found.user_id == user_id else None
 
-    async def create(db, user_id, title=None, document_ids=None):
+    async def create(db, user_id, title=None, document_ids=None, remember=False):
         record = SimpleNamespace(
             id=f"s{len(store.sessions) + 1}",
             user_id=user_id,
             title=title or "New Chat",
             document_ids=list(document_ids) if document_ids is not None else None,
+            remember=remember,
         )
         store.sessions[record.id] = record
         store.created.append(record)
@@ -65,17 +66,31 @@ def chat_store(monkeypatch):
     async def touch(db, session_id):
         store.touched.append(session_id)
 
+    async def recent_messages(db, session_id, limit=8):
+        owned = [m for m in store.messages if m.session_id == session_id]
+        return owned[-limit:]
+
     async def persist_answer(session_id, text, sources=None):
         await add_message(None, session_id, "assistant", text, sources=sources)
         await touch(None, session_id)
 
-    for name, fn in (("get", get), ("create", create), ("add_message", add_message), ("touch", touch)):
+    for name, fn in (
+        ("get", get),
+        ("create", create),
+        ("add_message", add_message),
+        ("touch", touch),
+        ("recent_messages", recent_messages),
+    ):
         monkeypatch.setattr(route.chats, name, fn)
     monkeypatch.setattr(route, "persist_answer", persist_answer)
 
-    def seed(session_id, user_id="u1", title="Saved", document_ids=None):
+    def seed(session_id, user_id="u1", title="Saved", document_ids=None, remember=False):
         record = SimpleNamespace(
-            id=session_id, user_id=user_id, title=title, document_ids=document_ids
+            id=session_id,
+            user_id=user_id,
+            title=title,
+            document_ids=document_ids,
+            remember=remember,
         )
         store.sessions[session_id] = record
         return record
@@ -438,3 +453,78 @@ async def test_a_mid_stream_failure_persists_nothing(
         await r.aread()
 
     assert [m.role for m in chat_store.messages] == ["user"]
+
+
+@pytest.fixture
+def seen_messages(monkeypatch):
+    captured: dict = {}
+
+    async def complete(messages, **kwargs):
+        captured["messages"] = messages
+        return Completion(text="ok", model="m", usage={})
+
+    monkeypatch.setattr(rag, "complete", complete)
+    return captured
+
+
+async def test_a_session_without_memory_sends_no_history(
+    client, chat_store, stub_retrieve, seen_messages
+):
+    chat_store.seed("s1", remember=False)
+    chat_store.messages.append(
+        SimpleNamespace(session_id="s1", role="user", content="earlier", sources=None)
+    )
+    stub_retrieve([source(1)])
+
+    await client.post(f"{API}/chat", json={"question": "q", "session_id": "s1"})
+
+    roles = [m["role"] for m in seen_messages["messages"]]
+    assert roles == ["system", "user"]
+    assert "earlier" not in seen_messages["messages"][1]["content"]
+
+
+async def test_a_remembering_session_sends_prior_turns(
+    client, chat_store, stub_retrieve, seen_messages
+):
+    chat_store.seed("s1", remember=True)
+    chat_store.messages.extend(
+        [
+            SimpleNamespace(session_id="s1", role="user", content="earlier", sources=None),
+            SimpleNamespace(
+                session_id="s1", role="assistant", content="before [1].", sources=None
+            ),
+        ]
+    )
+    stub_retrieve([source(1)])
+
+    await client.post(f"{API}/chat", json={"question": "q", "session_id": "s1"})
+
+    messages = seen_messages["messages"]
+    assert [m["role"] for m in messages] == ["system", "user", "assistant", "user"]
+    assert messages[1]["content"] == "earlier"
+    assert messages[2]["content"] == "before."
+    assert prompts.MEMORY in messages[0]["content"]
+
+
+async def test_history_stops_at_another_sessions_messages(
+    client, chat_store, stub_retrieve, seen_messages
+):
+    chat_store.seed("s1", remember=True)
+    chat_store.messages.append(
+        SimpleNamespace(session_id="s2", role="user", content="not mine", sources=None)
+    )
+    stub_retrieve([source(1)])
+
+    await client.post(f"{API}/chat", json={"question": "q", "session_id": "s1"})
+
+    assert [m["role"] for m in seen_messages["messages"]] == ["system", "user"]
+
+
+async def test_a_brand_new_session_has_no_history_to_send(
+    client, chat_store, stub_retrieve, seen_messages
+):
+    stub_retrieve([source(1)])
+
+    await client.post(f"{API}/chat", json={"question": "q"})
+
+    assert [m["role"] for m in seen_messages["messages"]] == ["system", "user"]
