@@ -24,8 +24,19 @@ dependencies = [
     "sqlalchemy[asyncio]>=2.1.9",
     "temporalio>=1.37.0",
     "tiktoken>=0.14.0",
+    "torch>=2.6",
+    "torchvision",
     "uvicorn[standard]>=0.55.0",
 ]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
+torchvision = [{ index = "pytorch-cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [dependency-groups]
 dev = [
