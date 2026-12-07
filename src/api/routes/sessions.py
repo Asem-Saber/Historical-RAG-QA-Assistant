@@ -25,7 +25,6 @@ async def create_session(
         user.id,
         title=payload.title,
         document_ids=payload.document_ids,
-        remember=payload.remember,
     )
 
 
@@ -65,8 +64,6 @@ async def update_session(
         found.title = changes["title"]
     if "document_ids" in changes:
         found.document_ids = changes["document_ids"]
-    if changes.get("remember") is not None:
-        found.remember = changes["remember"]
     await session.flush()
     return found
 

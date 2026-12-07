@@ -43,18 +43,6 @@ export function useScopeSession() {
   })
 }
 
-export function useRememberSession() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id, remember }: { id: string; remember: boolean }) =>
-      api.patch<ChatSessionResponse>(`/chat/sessions/${id}`, { remember }),
-    onSuccess: (_, { id }) => {
-      void queryClient.invalidateQueries({ queryKey: sessionsKey })
-      void queryClient.invalidateQueries({ queryKey: sessionKey(id) })
-    },
-  })
-}
-
 export function useDeleteSession() {
   const queryClient = useQueryClient()
   return useMutation({

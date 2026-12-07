@@ -18,7 +18,6 @@ def record(
     user_id="u1",
     title="Saved",
     document_ids=None,
-    remember=False,
     messages=(),
 ):
     return SimpleNamespace(
@@ -26,7 +25,6 @@ def record(
         user_id=user_id,
         title=title,
         document_ids=document_ids,
-        remember=remember,
         created_at=NOW,
         updated_at=NOW,
         messages=list(messages),
@@ -43,13 +41,12 @@ def message(role="user", content="q", sources=None):
 def store(monkeypatch):
     state = SimpleNamespace(sessions={}, removed=[], created=[])
 
-    async def create(db, user_id, title=None, document_ids=None, remember=False):
+    async def create(db, user_id, title=None, document_ids=None):
         new = record(
             session_id=f"s{len(state.sessions) + 1}",
             user_id=user_id,
             title=title or "New Chat",
             document_ids=list(document_ids) if document_ids is not None else None,
-            remember=remember,
         )
         state.sessions[new.id] = new
         state.created.append(new)
@@ -195,35 +192,6 @@ async def test_patch_can_clear_the_scope(client, store):
     assert payload["document_ids"] is None
     assert saved.document_ids is None
     assert saved.title == "Saved"
-
-
-async def test_a_new_session_does_not_remember(client, store):
-    payload = (await client.post(f"{API}/chat/sessions", json={})).json()
-
-    assert payload["remember"] is False
-    assert store.created[0].remember is False
-
-
-async def test_patch_turns_memory_on_and_off(client, store):
-    saved = store.seed(record(document_ids=["doc-a"]))
-
-    on = (await client.patch(f"{API}/chat/sessions/s1", json={"remember": True})).json()
-    assert on["remember"] is True
-    assert saved.remember is True
-    assert saved.document_ids == ["doc-a"]
-
-    off = (await client.patch(f"{API}/chat/sessions/s1", json={"remember": False})).json()
-    assert off["remember"] is False
-    assert saved.remember is False
-
-
-async def test_patching_the_title_leaves_memory_alone(client, store):
-    saved = store.seed(record(remember=True))
-
-    payload = (await client.patch(f"{API}/chat/sessions/s1", json={"title": "Q3"})).json()
-
-    assert payload["remember"] is True
-    assert saved.remember is True
 
 
 async def test_patch_rejects_an_empty_title(client, store):

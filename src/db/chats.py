@@ -25,13 +25,11 @@ async def create(
     user_id: str,
     title: str | None = None,
     document_ids: Sequence[str] | None = None,
-    remember: bool = False,
 ) -> ChatSession:
     record = ChatSession(
         user_id=user_id,
         title=title or DEFAULT_TITLE,
         document_ids=list(document_ids) if document_ids is not None else None,
-        remember=remember,
     )
     session.add(record)
     await session.flush()

@@ -59,7 +59,7 @@ async def open_turn(
 async def gather_history(
     db: AsyncSession, existing: ChatSession | None
 ) -> list[tuple[str, str]]:
-    if existing is None or not existing.remember:
+    if existing is None:
         return []
     prior = await chats.recent_messages(db, existing.id)
     return [(message.role, message.content) for message in prior]

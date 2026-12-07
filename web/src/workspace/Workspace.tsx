@@ -4,8 +4,7 @@ import { useAuth } from '../auth/AuthProvider'
 import { ChatsTab } from '../chat/ChatsTab'
 import { Composer } from '../chat/Composer'
 import { Conversation } from '../chat/Conversation'
-import { MemoryToggle } from '../chat/MemoryToggle'
-import { useRememberSession, useScopeSession, useSession } from '../chat/queries'
+import { useScopeSession, useSession } from '../chat/queries'
 import { useStreamingAnswer } from '../chat/useStreamingAnswer'
 import { DocumentsTab } from '../documents/DocumentsTab'
 import { useDocuments } from '../documents/queries'
@@ -31,7 +30,6 @@ export function Workspace() {
   const documents = useDocuments().data ?? []
   const session = useSession(sessionId)
   const scopeSession = useScopeSession()
-  const remember = useRememberSession()
 
   // The session is the authority on its own scope; adopt it when the thread changes.
   useEffect(() => {
@@ -151,15 +149,6 @@ export function Workspace() {
             live={live}
             loading={session.isLoading}
             onRetry={(question) => void ask(question)}
-            memory={
-              sessionId ? (
-                <MemoryToggle
-                  remember={session.data?.remember ?? false}
-                  busy={remember.isPending}
-                  onChange={(next) => remember.mutate({ id: sessionId, remember: next })}
-                />
-              ) : null
-            }
           />
           <Composer
             disabled={documents.length === 0}

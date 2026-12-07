@@ -44,13 +44,12 @@ def chat_store(monkeypatch):
         found = store.sessions.get(session_id)
         return found if found is not None and found.user_id == user_id else None
 
-    async def create(db, user_id, title=None, document_ids=None, remember=False):
+    async def create(db, user_id, title=None, document_ids=None):
         record = SimpleNamespace(
             id=f"s{len(store.sessions) + 1}",
             user_id=user_id,
             title=title or "New Chat",
             document_ids=list(document_ids) if document_ids is not None else None,
-            remember=remember,
         )
         store.sessions[record.id] = record
         store.created.append(record)
@@ -84,13 +83,12 @@ def chat_store(monkeypatch):
         monkeypatch.setattr(route.chats, name, fn)
     monkeypatch.setattr(route, "persist_answer", persist_answer)
 
-    def seed(session_id, user_id="u1", title="Saved", document_ids=None, remember=False):
+    def seed(session_id, user_id="u1", title="Saved", document_ids=None):
         record = SimpleNamespace(
             id=session_id,
             user_id=user_id,
             title=title,
             document_ids=document_ids,
-            remember=remember,
         )
         store.sessions[session_id] = record
         return record
@@ -467,26 +465,10 @@ def seen_messages(monkeypatch):
     return captured
 
 
-async def test_a_session_without_memory_sends_no_history(
+async def test_a_session_sends_prior_turns(
     client, chat_store, stub_retrieve, seen_messages
 ):
-    chat_store.seed("s1", remember=False)
-    chat_store.messages.append(
-        SimpleNamespace(session_id="s1", role="user", content="earlier", sources=None)
-    )
-    stub_retrieve([source(1)])
-
-    await client.post(f"{API}/chat", json={"question": "q", "session_id": "s1"})
-
-    roles = [m["role"] for m in seen_messages["messages"]]
-    assert roles == ["system", "user"]
-    assert "earlier" not in seen_messages["messages"][1]["content"]
-
-
-async def test_a_remembering_session_sends_prior_turns(
-    client, chat_store, stub_retrieve, seen_messages
-):
-    chat_store.seed("s1", remember=True)
+    chat_store.seed("s1")
     chat_store.messages.extend(
         [
             SimpleNamespace(session_id="s1", role="user", content="earlier", sources=None),
@@ -509,7 +491,7 @@ async def test_a_remembering_session_sends_prior_turns(
 async def test_history_stops_at_another_sessions_messages(
     client, chat_store, stub_retrieve, seen_messages
 ):
-    chat_store.seed("s1", remember=True)
+    chat_store.seed("s1")
     chat_store.messages.append(
         SimpleNamespace(session_id="s2", role="user", content="not mine", sources=None)
     )
