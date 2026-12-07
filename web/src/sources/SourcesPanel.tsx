@@ -29,7 +29,7 @@ export function SourcesPanel({ sources, cited }: Props) {
           Retrieved passages appear here, with the ones actually cited marked.
         </p>
       ) : (
-        <ol className="flex-1 overflow-y-auto">
+        <ol className="scroll-rule flex-1 overflow-y-auto">
           {sources.map((source) => {
             const isCited = used.has(source.number)
             const isActive = active === source.number

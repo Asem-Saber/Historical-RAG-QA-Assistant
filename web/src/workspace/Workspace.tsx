@@ -4,7 +4,8 @@ import { useAuth } from '../auth/AuthProvider'
 import { ChatsTab } from '../chat/ChatsTab'
 import { Composer } from '../chat/Composer'
 import { Conversation } from '../chat/Conversation'
-import { useScopeSession, useSession } from '../chat/queries'
+import { MemoryToggle } from '../chat/MemoryToggle'
+import { useRememberSession, useScopeSession, useSession } from '../chat/queries'
 import { useStreamingAnswer } from '../chat/useStreamingAnswer'
 import { DocumentsTab } from '../documents/DocumentsTab'
 import { useDocuments } from '../documents/queries'
@@ -30,6 +31,7 @@ export function Workspace() {
   const documents = useDocuments().data ?? []
   const session = useSession(sessionId)
   const scopeSession = useScopeSession()
+  const remember = useRememberSession()
 
   // The session is the authority on its own scope; adopt it when the thread changes.
   useEffect(() => {
@@ -66,7 +68,7 @@ export function Workspace() {
             type="button"
             onClick={() => setLeftOpen(!leftOpen)}
             aria-label="Toggle panel"
-            className="label-xs text-ink-3 hover:text-ink lg:hidden"
+            className="label-xs text-ink-3 hover:text-ink xl:hidden"
           >
             ☰
           </button>
@@ -79,7 +81,8 @@ export function Workspace() {
           <button
             type="button"
             onClick={() => setSourcesOpen(!sourcesOpen)}
-            className="label-xs text-ink-3 hover:text-ink xl:hidden"
+            aria-pressed={sourcesOpen}
+            className="label-xs text-ink-3 hover:text-ink lg:hidden"
           >
             Sources
           </button>
@@ -96,10 +99,11 @@ export function Workspace() {
         </div>
       </header>
 
-      <div className="grid min-h-0 grid-cols-1 lg:grid-cols-[19rem_1fr] xl:grid-cols-[19rem_1fr_22rem]">
+      {/* Relative so an overlay panel spans this row and leaves the header reachable. */}
+      <div className="relative grid min-h-0 grid-cols-1 lg:grid-cols-[1fr_20rem] xl:grid-cols-[19rem_1fr_22rem]">
         <nav
           data-open={leftOpen}
-          className="border-rule bg-panel/50 absolute inset-y-0 left-0 z-30 hidden w-[19rem] flex-col border-r data-[open=true]:flex lg:static lg:z-auto lg:flex"
+          className="border-rule bg-panel absolute inset-y-0 left-0 z-30 hidden min-h-0 w-[19rem] flex-col border-r shadow-xl data-[open=true]:flex xl:static xl:z-auto xl:flex xl:shadow-none"
         >
           <div className="border-rule flex border-b">
             {(['chats', 'docs'] as const).map((name) => (
@@ -147,6 +151,15 @@ export function Workspace() {
             live={live}
             loading={session.isLoading}
             onRetry={(question) => void ask(question)}
+            memory={
+              sessionId ? (
+                <MemoryToggle
+                  remember={session.data?.remember ?? false}
+                  busy={remember.isPending}
+                  onChange={(next) => remember.mutate({ id: sessionId, remember: next })}
+                />
+              ) : null
+            }
           />
           <Composer
             disabled={documents.length === 0}
@@ -167,7 +180,9 @@ export function Workspace() {
 
         <div
           data-open={sourcesOpen}
-          className="absolute inset-y-0 right-0 z-30 hidden w-[22rem] data-[open=true]:block xl:static xl:z-auto xl:block"
+          // min-h-0 or a long list stretches the row past the viewport, which
+          // the shell clips — taking the composer with it.
+          className="bg-paper absolute inset-y-0 right-0 z-30 hidden min-h-0 w-[20rem] shadow-xl data-[open=true]:block lg:static lg:z-auto lg:block lg:w-auto lg:shadow-none"
         >
           <SourcesPanel sources={shown.sources} cited={shown.cited} />
         </div>
