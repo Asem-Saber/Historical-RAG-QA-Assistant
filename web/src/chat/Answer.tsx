@@ -1,5 +1,7 @@
 import { Fragment, type ReactNode } from 'react'
 import { useUi } from '../workspace/store'
+import { MathBlock } from './MathBlock'
+import { hasDisplayMath, splitMath } from './math'
 
 const CITATION = /\[(\d+)\]/g
 
@@ -34,29 +36,46 @@ export function Answer({ text, streaming = false, muted = false }: Props) {
       className={`prose-answer max-w-[68ch] ${muted ? 'text-ink-3 italic' : 'text-ink'}`}
       data-testid="answer"
     >
-      {paragraphs.map((paragraph, index) => (
-        // Paragraph order is the only identity a streamed answer has.
-        // biome-ignore lint/suspicious/noArrayIndexKey: streamed text has no stable ids
-        <p key={index} className={index === 0 ? '' : 'mt-[0.9em]'}>
-          {splitCitations(paragraph).map((part, partIndex) =>
-            typeof part === 'string' ? (
-              // biome-ignore lint/suspicious/noArrayIndexKey: text runs have no stable ids
-              <Fragment key={partIndex}>{part}</Fragment>
-            ) : (
-              <Marker
-                // biome-ignore lint/suspicious/noArrayIndexKey: text runs have no stable ids
-                key={partIndex}
-                number={part}
-                active={active === part}
-                onActivate={setActive}
-              />
-            ),
-          )}
-          {streaming && index === paragraphs.length - 1 ? (
-            <span className="caret" aria-hidden />
-          ) : null}
-        </p>
-      ))}
+      {paragraphs.map((paragraph, index) => {
+        const segments = splitMath(paragraph)
+        // A display formula renders as a block, which cannot sit inside a <p>.
+        const Block = hasDisplayMath(segments) ? 'div' : 'p'
+
+        return (
+          // Paragraph order is the only identity a streamed answer has.
+          // biome-ignore lint/suspicious/noArrayIndexKey: streamed text has no stable ids
+          <Block key={index} className={index === 0 ? '' : 'mt-[0.9em]'}>
+            {segments.map((segment, segmentIndex) =>
+              segment.kind === 'math' ? (
+                <MathBlock
+                  // biome-ignore lint/suspicious/noArrayIndexKey: text runs have no stable ids
+                  key={segmentIndex}
+                  value={segment.value}
+                  display={segment.display}
+                />
+              ) : (
+                splitCitations(segment.value).map((part, partIndex) =>
+                  typeof part === 'string' ? (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: text runs have no stable ids
+                    <Fragment key={`${segmentIndex}-${partIndex}`}>{part}</Fragment>
+                  ) : (
+                    <Marker
+                      // biome-ignore lint/suspicious/noArrayIndexKey: text runs have no stable ids
+                      key={`${segmentIndex}-${partIndex}`}
+                      number={part}
+                      active={active === part}
+                      onActivate={setActive}
+                    />
+                  ),
+                )
+              ),
+            )}
+            {streaming && index === paragraphs.length - 1 ? (
+              <span className="caret" aria-hidden />
+            ) : null}
+          </Block>
+        )
+      })}
     </div>
   )
 }

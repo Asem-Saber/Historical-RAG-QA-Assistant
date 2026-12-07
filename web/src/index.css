@@ -1,5 +1,6 @@
 /* biome-ignore-all lint/complexity/noImportantStyles: a reduced-motion override has to beat every animation utility */
 @import "tailwindcss";
+@import "katex/dist/katex.min.css";
 
 @theme {
   --color-paper: #f4f1ea;
@@ -65,6 +66,12 @@
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
+}
+
+@utility scroll-rule {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-rule) transparent;
+  scrollbar-gutter: stable;
 }
 
 @utility prose-answer {
