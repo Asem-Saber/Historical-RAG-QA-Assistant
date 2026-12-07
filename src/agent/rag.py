@@ -8,7 +8,7 @@ from sqlalchemy import select
 from src.agent import prompts
 from src.agent.llm import Completion, complete
 from src.core.config import CONTEXT_TOKENS, MIN_SCORE, TOP_K
-from src.db import qdrant
+from src.db import qdrant, storage
 from src.db.models import Document
 from src.db.session import session_scope
 from src.ingestion.chunker import count_tokens
@@ -73,6 +73,17 @@ async def _filenames(document_ids: Sequence[str]) -> dict[str, str]:
         return {row.id: row.filename for row in found}
 
 
+def _asset_path(uri: str | None, user_id: str, document_id: str) -> str | None:
+    if not uri:
+        return None
+    try:
+        _, key = storage.from_uri(uri)
+    except storage.StorageError:
+        return None
+    prefix = storage.document_prefix(user_id, document_id)
+    return key[len(prefix) :] if key.startswith(prefix) else None
+
+
 def _fit_to_budget(hits: list[dict], budget: int) -> list[dict]:
     kept: list[dict] = []
     used = 0
@@ -110,7 +121,7 @@ async def retrieve(
             pages=hit.get("pages") or [],
             heading_path=hit.get("heading_path") or [],
             score=float(hit.get("score", 0.0)),
-            image_path=hit.get("image_path"),
+            image_path=_asset_path(hit.get("image_path"), user_id, hit["document_id"]),
             content=hit.get("content") or "",
         )
         for index, hit in enumerate(hits, start=1)

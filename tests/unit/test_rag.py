@@ -162,6 +162,35 @@ async def test_answer_serialises(stub_search, stub_llm, no_db):
     assert payload["model"] == "chat"
 
 
+async def test_a_picture_chunk_carries_a_relative_asset_path(stub_search, no_db):
+    picture = hit(1, "a chart")
+    picture["image_path"] = "s3://rag-uploads/u1/doc1/images/picture-3.png"
+    stub_search([picture])
+
+    found = await rag.retrieve("q", user_id="u1")
+
+    assert found[0].image_path == "images/picture-3.png"
+
+
+@pytest.mark.parametrize(
+    "uri",
+    [
+        "s3://rag-uploads/someone-else/doc1/images/picture-3.png",
+        "s3://rag-uploads/u1/other-doc/images/picture-3.png",
+        "s3://",
+        None,
+    ],
+)
+async def test_an_asset_outside_the_document_is_dropped(stub_search, no_db, uri):
+    picture = hit(1, "a chart")
+    picture["image_path"] = uri
+    stub_search([picture])
+
+    found = await rag.retrieve("q", user_id="u1")
+
+    assert found[0].image_path is None
+
+
 def test_source_round_trips():
     source = Source(
         number=1,
