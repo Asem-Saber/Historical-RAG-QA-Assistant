@@ -195,9 +195,13 @@ config/         config.yml and the LiteLLM model list
   Without it docling drops display equations entirely rather than emitting them
   as text, and a paper's maths never gets indexed. It costs a model load on the
   worker.
-- Chat memory is per thread and off by default — a question is answered
-  standalone unless you turn memory on for that thread. History only tells the
-  model what a follow-up refers to; every claim still has to come from the
-  retrieved sources.
+- A thread carries memory: the last `api.chat_memory_messages` turns go into the
+  prompt so a follow-up knows what it refers to. History is not evidence — every
+  claim still has to come from the retrieved sources, and citations are stripped
+  out of remembered answers so stale source numbers cannot be reused. Retrieval
+  itself still runs on the question as typed.
+- The agent can place a figure in its answer by writing `[figure:N]`, where N is
+  a retrieved source that carries an image. Sources with an image are marked
+  "with figure" in the prompt, and a marker naming anything else is dropped.
 - Changing a document's parse settings does not reindex it. There is no
   reingest endpoint yet, so delete and upload again.
