@@ -77,8 +77,15 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   return (await response.json()) as T
 }
 
+export async function requestBlob(path: string, signal?: AbortSignal): Promise<Blob> {
+  const response = await fetch(BASE + path, { headers: authHeaders(), signal: signal ?? null })
+  if (!response.ok) throw await toApiError(response)
+  return response.blob()
+}
+
 export const api = {
   get: <T>(path: string, signal?: AbortSignal) => request<T>(path, { signal: signal ?? null }),
+  blob: (path: string, signal?: AbortSignal) => requestBlob(path, signal),
   post: <T>(path: string, body?: unknown) =>
     request<T>(path, {
       method: 'POST',

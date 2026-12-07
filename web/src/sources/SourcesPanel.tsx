@@ -1,6 +1,6 @@
 import type { SourceResponse } from '../api/types'
-import { assetUrl } from '../documents/queries'
 import { useUi } from '../workspace/store'
+import { Figure } from './Figure'
 
 interface Props {
   sources: SourceResponse[]
@@ -70,11 +70,10 @@ export function SourcesPanel({ sources, cited }: Props) {
                   ) : null}
 
                   {source.image_path ? (
-                    <img
-                      src={assetUrl(source.document_id, source.image_path)}
+                    <Figure
+                      documentId={source.document_id}
+                      imagePath={source.image_path}
                       alt={`Figure from ${source.filename}`}
-                      loading="lazy"
-                      className="border-rule mt-3 max-h-40 w-full border object-contain"
                     />
                   ) : null}
 

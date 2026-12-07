@@ -67,6 +67,6 @@ export function useDeleteDocument() {
   })
 }
 
-export function assetUrl(documentId: string, key: string): string {
-  return `/api/v1/documents/${documentId}/assets/${key.split('/').map(encodeURIComponent).join('/')}`
+export function assetPath(documentId: string, key: string): string {
+  return `/documents/${documentId}/assets/${key.split('/').map(encodeURIComponent).join('/')}`
 }
