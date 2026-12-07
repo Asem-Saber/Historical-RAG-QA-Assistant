@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import type { ChatMessageResponse } from '../api/types'
 import { Spinner } from '../ui/Spinner'
 import { Answer } from './Answer'
@@ -10,10 +10,9 @@ interface Props {
   live: LiveTurn | null
   loading: boolean
   onRetry: (question: string) => void
-  memory?: ReactNode
 }
 
-export function Conversation({ title, messages, live, loading, onRetry, memory }: Props) {
+export function Conversation({ title, messages, live, loading, onRetry }: Props) {
   const tail = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -37,10 +36,9 @@ export function Conversation({ title, messages, live, loading, onRetry, memory }
     <div className="flex-1 overflow-y-auto">
       <div className="mx-auto w-full max-w-[72ch] px-8 py-10">
         {title ? (
-          <div className="border-rule mb-10 flex items-start justify-between gap-6 border-b pb-4">
-            <h1 className="font-read text-2xl font-light">{title}</h1>
-            {memory}
-          </div>
+          <h1 className="font-read border-rule mb-10 border-b pb-4 text-2xl font-light">
+            {title}
+          </h1>
         ) : null}
 
         <div className="flex flex-col gap-10">
@@ -55,7 +53,11 @@ export function Conversation({ title, messages, live, loading, onRetry, memory }
 
             return (
               <section key={message.id} className="rise">
-                <Answer text={message.content} muted={ungrounded} />
+                <Answer
+                  text={message.content}
+                  sources={message.sources ?? []}
+                  muted={ungrounded}
+                />
                 {ungrounded ? <NotGrounded /> : null}
                 {count > 0 ? (
                   <p className="text-ink-3 font-mono mt-3 text-[0.6875rem]">
@@ -89,6 +91,7 @@ export function Conversation({ title, messages, live, loading, onRetry, memory }
                   <>
                     <Answer
                       text={live.text}
+                      sources={live.sources}
                       streaming={live.streaming}
                       muted={live.grounded === false}
                     />

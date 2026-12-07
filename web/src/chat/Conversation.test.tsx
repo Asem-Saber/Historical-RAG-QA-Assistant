@@ -3,7 +3,7 @@ import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
 import { API, aDocument, aSession, aSessionDetail, server, sseResponse } from '../test/server'
 import { openComposer, renderApp } from '../test/utils'
-import { splitCitations } from './Answer'
+import { splitInline } from './Answer'
 
 function frame(event: string, payload: unknown): string {
   return `event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`
@@ -26,19 +26,29 @@ function withDocuments() {
   server.use(http.get(`${API}/documents`, () => HttpResponse.json([aDocument()])))
 }
 
-describe('splitCitations', () => {
+describe('splitInline', () => {
   it('separates markers from the prose around them', () => {
-    expect(splitCitations('Margin rose [1], offset by freight [3].')).toEqual([
+    expect(splitInline('Margin rose [1], offset by freight [3].')).toEqual([
       'Margin rose ',
-      1,
+      { kind: 'cite', number: 1 },
       ', offset by freight ',
-      3,
+      { kind: 'cite', number: 3 },
       '.',
     ])
   })
 
   it('leaves text without markers alone', () => {
-    expect(splitCitations('nothing to cite')).toEqual(['nothing to cite'])
+    expect(splitInline('nothing to cite')).toEqual(['nothing to cite'])
+  })
+
+  it('tells a figure marker apart from a citation', () => {
+    expect(splitInline('As shown [figure:2], margin rose [2].')).toEqual([
+      'As shown ',
+      { kind: 'figure', number: 2 },
+      ', margin rose ',
+      { kind: 'cite', number: 2 },
+      '.',
+    ])
   })
 })
 

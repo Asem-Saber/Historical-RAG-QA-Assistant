@@ -7,11 +7,17 @@ type Props = {
   documentId: string
   imagePath: string
   alt: string
+  className?: string
 }
 
 // The assets route is bearer-authenticated and an <img src> cannot carry a
 // header, so the bytes are fetched and handed to the tag as an object URL.
-export function Figure({ documentId, imagePath, alt }: Props) {
+export function Figure({
+  documentId,
+  imagePath,
+  alt,
+  className = 'border-rule mt-3 max-h-40 w-full border object-contain',
+}: Props) {
   const path = assetPath(documentId, imagePath)
   const { data } = useQuery({
     queryKey: ['asset', path] as const,
@@ -33,11 +39,5 @@ export function Figure({ documentId, imagePath, alt }: Props) {
 
   if (!src) return null
 
-  return (
-    <img
-      src={src}
-      alt={alt}
-      className="border-rule mt-3 max-h-40 w-full border object-contain"
-    />
-  )
+  return <img src={src} alt={alt} className={className} />
 }

@@ -244,3 +244,27 @@ def test_source_round_trips():
         content="body",
     )
     assert source.to_dict()["pages"] == [3]
+
+
+def test_a_source_with_an_image_is_marked_as_having_a_figure():
+    with_figure = prompts.format_source(3, [], [2], "body", has_figure=True)
+    without = prompts.format_source(3, [], [2], "body")
+
+    assert "with figure" in with_figure.splitlines()[0]
+    assert "with figure" not in without
+
+
+def test_build_messages_marks_only_the_sources_that_carry_an_image():
+    sources = [
+        Source(1, "c1", "doc1", "a.pdf", "text"),
+        Source(2, "c2", "doc1", "a.pdf", "picture", image_path="images/picture-1.png"),
+    ]
+
+    rendered = rag.build_messages("q", sources)[-1]["content"]
+
+    assert "[1] page unknown\n" in rendered
+    assert "[2] page unknown — with figure" in rendered
+
+
+def test_a_figure_marker_is_stripped_from_a_remembered_answer():
+    assert prompts.strip_citations("See it [figure:2]. Also [1].") == "See it. Also."
