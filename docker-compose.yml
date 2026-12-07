@@ -1,5 +1,27 @@
 name: quire
 
+x-app-env: &app-env
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: 5432
+  POSTGRES_DB: rag_platform
+  POSTGRES_USER: rag_user
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+  QDRANT_URL: http://qdrant:6333
+  SEAWEEDFS_ENDPOINT_URL: http://seaweedfs:8333
+  SEAWEEDFS_ACCESS_KEY: ${SEAWEEDFS_ACCESS_KEY}
+  SEAWEEDFS_SECRET_KEY: ${SEAWEEDFS_SECRET_KEY}
+  TEMPORAL_HOST: temporal
+  TEMPORAL_PORT: 7233
+  BASE_URL: http://litellm:4000
+  LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
+  JWT_SECRET: ${JWT_SECRET}
+
+x-app-image: &app-image
+  build:
+    context: .
+  image: quire-app:latest
+  profiles: [ "app" ]
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -114,8 +136,70 @@ services:
       - temporal
     restart: unless-stopped
 
+  migrate:
+    <<: *app-image
+    container_name: quire-migrate
+    command: [ "alembic", "upgrade", "head" ]
+    environment: *app-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    <<: *app-image
+    container_name: quire-api
+    command: [ "uvicorn", "src.api.main:app", "--host", "0.0.0.0", "--port", "8000" ]
+    environment: *app-env
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      qdrant:
+        condition: service_started
+      seaweedfs:
+        condition: service_started
+      temporal:
+        condition: service_started
+    healthcheck:
+      test: [ "CMD", "curl", "-fsS", "http://127.0.0.1:8000/health" ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+
+  worker:
+    <<: *app-image
+    container_name: quire-worker
+    command: [ "python", "-m", "src.temporal.worker" ]
+    environment: *app-env
+    volumes:
+      - model_cache:/home/app/.cache
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      temporal:
+        condition: service_started
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./web
+    image: quire-web:latest
+    container_name: quire-web
+    profiles: [ "app" ]
+    ports:
+      - "127.0.0.1:3000:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   postgres_data:
   temporal_postgres_data:
   qdrant_data:
   seaweedfs_data:
+  model_cache:
