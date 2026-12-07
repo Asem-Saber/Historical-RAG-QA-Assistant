@@ -1,8 +1,9 @@
 import pymupdf
 import pytest
 
-from src.ingestion.elements import ElementKind
+from src.ingestion.elements import BODY_KINDS, ElementKind
 from src.ingestion.parser import (
+    MarkdownBuilder,
     UnsupportedDocument,
     content_hash,
     inspect_pdf,
@@ -86,3 +87,57 @@ def test_parse_produces_elements_and_markdown():
     assert any(e.kind is ElementKind.TEXT and e.text for e in parsed.elements)
     assert "<!--e:" in parsed.markdown
     assert all(e.self_ref for e in parsed.elements)
+
+
+def test_formula_enrichment_follows_the_config(monkeypatch):
+    from src.ingestion import converter
+
+    monkeypatch.setattr(converter, "DO_FORMULA_ENRICHMENT", True)
+    assert converter.build_pipeline_options().do_formula_enrichment is True
+
+    monkeypatch.setattr(converter, "DO_FORMULA_ENRICHMENT", False)
+    assert converter.build_pipeline_options().do_formula_enrichment is False
+
+
+def test_a_formula_becomes_a_body_element():
+    assert ElementKind.FORMULA in BODY_KINDS
+
+
+class FakePicture:
+    self_ref = "#/pictures/0"
+    label = "picture"
+    prov = ()
+    annotations = ()
+
+    def __init__(self, caption: str = "") -> None:
+        self._caption = caption
+
+    def caption_text(self, doc) -> str:
+        return self._caption
+
+    def get_image(self, doc):
+        return None
+
+
+def build_picture(caption: str = "", stored: str | None = None) -> tuple[str, object]:
+    builder = MarkdownBuilder(on_image=lambda index, data: stored)
+    builder._store_image = lambda item, index: stored
+    builder.add_picture(FakePicture(caption))
+    return builder.markdown(), builder.elements[0]
+
+
+def test_a_stored_picture_keeps_its_uri_off_the_markdown():
+    uri = "s3://rag-uploads/u1/doc1/images/picture-1.png"
+    markdown, element = build_picture("Figure 3: the model.", uri)
+
+    assert uri not in markdown
+    assert "![" not in markdown
+    assert "**Figure 3: the model.**" in markdown
+    assert element.image_path == uri
+
+
+def test_an_uncaptioned_picture_adds_no_markdown_body():
+    markdown, element = build_picture()
+
+    assert markdown.strip() == "<!--e:0-->"
+    assert element.kind is ElementKind.PICTURE

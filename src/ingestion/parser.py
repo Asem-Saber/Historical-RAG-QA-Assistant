@@ -98,8 +98,6 @@ def _bbox_of(item: DocItem) -> list[float] | None:
 
 
 def _picture_description(item: PictureItem) -> str | None:
-    # meta first: item.annotations is deprecated in docling but still
-    # populated, so it stays as a fallback for older versions.
     meta = getattr(item, "meta", None)
     description = getattr(meta, "description", None) if meta else None
     candidate = getattr(description, "text", None) if description else None
@@ -230,7 +228,7 @@ class MarkdownBuilder:
 
         stored = self._store_image(item, index)
 
-        lines = [f"![picture-{index}]({stored or ''})"]
+        lines = []
         if caption:
             lines.append(f"**{caption}**")
         if description:
@@ -247,9 +245,6 @@ class MarkdownBuilder:
         )
 
     def _store_image(self, item: PictureItem, index: int) -> str | None:
-        # Handed off immediately rather than accumulated: an illustrated book
-        # can hold hundreds of images, and the parse activity already batches
-        # pages to keep resident memory flat.
         if self.on_image is None:
             return None
         try:

@@ -11,6 +11,7 @@ from docling.document_converter import DocumentConverter, PdfFormatOption
 
 from src.core.config import (
     DESCRIBE_PICTURES,
+    DO_FORMULA_ENRICHMENT,
     DO_OCR,
     IMAGES_SCALE,
     LLM_API_KEY,
@@ -55,6 +56,7 @@ def build_pipeline_options(
         )
 
     options.do_ocr = DO_OCR
+    options.do_formula_enrichment = DO_FORMULA_ENRICHMENT
     options.images_scale = IMAGES_SCALE
     options.generate_page_images = False
     options.generate_picture_images = True
