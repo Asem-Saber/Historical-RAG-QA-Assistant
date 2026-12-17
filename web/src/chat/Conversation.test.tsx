@@ -30,25 +30,15 @@ describe('splitInline', () => {
   it('separates markers from the prose around them', () => {
     expect(splitInline('Margin rose [1], offset by freight [3].')).toEqual([
       'Margin rose ',
-      { kind: 'cite', number: 1 },
+      1,
       ', offset by freight ',
-      { kind: 'cite', number: 3 },
+      3,
       '.',
     ])
   })
 
   it('leaves text without markers alone', () => {
     expect(splitInline('nothing to cite')).toEqual(['nothing to cite'])
-  })
-
-  it('tells a figure marker apart from a citation', () => {
-    expect(splitInline('As shown [figure:2], margin rose [2].')).toEqual([
-      'As shown ',
-      { kind: 'figure', number: 2 },
-      ', margin rose ',
-      { kind: 'cite', number: 2 },
-      '.',
-    ])
   })
 })
 

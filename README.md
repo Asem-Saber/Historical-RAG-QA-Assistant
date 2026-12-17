@@ -200,8 +200,7 @@ config/         config.yml and the LiteLLM model list
   claim still has to come from the retrieved sources, and citations are stripped
   out of remembered answers so stale source numbers cannot be reused. Retrieval
   itself still runs on the question as typed.
-- The agent can place a figure in its answer by writing `[figure:N]`, where N is
-  a retrieved source that carries an image. Sources with an image are marked
-  "with figure" in the prompt, and a marker naming anything else is dropped.
+- Answers are prose and citations only. A retrieved figure is shown in the
+  sources panel beside the answer, never placed inside it.
 - Changing a document's parse settings does not reindex it. There is no
   reingest endpoint yet, so delete and upload again.

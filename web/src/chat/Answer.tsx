@@ -1,13 +1,11 @@
 import { Fragment, type ReactNode } from 'react'
-import type { SourceResponse } from '../api/types'
-import { Figure } from '../sources/Figure'
 import { useUi } from '../workspace/store'
 import { MathBlock } from './MathBlock'
 import { hasDisplayMath, splitMath } from './math'
 
-const INLINE = /\[(figure:)?(\d+)\]/g
+const INLINE = /\[(\d+)\]/g
 
-export type Inline = string | { kind: 'cite' | 'figure'; number: number }
+export type Inline = string | number
 
 export function splitInline(text: string): Inline[] {
   const parts: Inline[] = []
@@ -16,7 +14,7 @@ export function splitInline(text: string): Inline[] {
   for (const match of text.matchAll(INLINE)) {
     const at = match.index
     if (at > cursor) parts.push(text.slice(cursor, at))
-    parts.push({ kind: match[1] ? 'figure' : 'cite', number: Number(match[2]) })
+    parts.push(Number(match[1]))
     cursor = at + match[0].length
   }
 
@@ -26,18 +24,14 @@ export function splitInline(text: string): Inline[] {
 
 interface Props {
   text: string
-  sources?: SourceResponse[]
   streaming?: boolean
   muted?: boolean
 }
 
-export function Answer({ text, sources = [], streaming = false, muted = false }: Props) {
+export function Answer({ text, streaming = false, muted = false }: Props) {
   const active = useUi((state) => state.activeCitation)
   const setActive = useUi((state) => state.setActiveCitation)
   const paragraphs = text.split(/\n{2,}/)
-  const figures = new Map(
-    sources.filter((source) => source.image_path).map((source) => [source.number, source]),
-  )
 
   return (
     <div
@@ -65,33 +59,14 @@ export function Answer({ text, sources = [], streaming = false, muted = false }:
                 splitInline(segment.value).map((part, partIndex) => {
                   const key = `${segmentIndex}-${partIndex}`
 
-                  if (typeof part === 'string') {
-                    return <Fragment key={key}>{part}</Fragment>
-                  }
-
-                  if (part.kind === 'cite') {
-                    return (
-                      <Marker
-                        key={key}
-                        number={part.number}
-                        active={active === part.number}
-                        onActivate={setActive}
-                      />
-                    )
-                  }
-
-                  const source = figures.get(part.number)
-                  // A figure the model named but retrieval did not return is
-                  // dropped rather than shown as the literal marker.
-                  if (!source?.image_path) return null
-
-                  return (
-                    <Figure
+                  return typeof part === 'string' ? (
+                    <Fragment key={key}>{part}</Fragment>
+                  ) : (
+                    <Marker
                       key={key}
-                      documentId={source.document_id}
-                      imagePath={source.image_path}
-                      alt={`Figure from ${source.filename}`}
-                      className="border-rule my-5 block max-h-[26rem] w-full border bg-white object-contain p-2"
+                      number={part}
+                      active={active === part}
+                      onActivate={setActive}
                     />
                   )
                 })

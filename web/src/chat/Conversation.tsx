@@ -53,11 +53,7 @@ export function Conversation({ title, messages, live, loading, onRetry }: Props)
 
             return (
               <section key={message.id} className="rise">
-                <Answer
-                  text={message.content}
-                  sources={message.sources ?? []}
-                  muted={ungrounded}
-                />
+                <Answer text={message.content} muted={ungrounded} />
                 {ungrounded ? <NotGrounded /> : null}
                 {count > 0 ? (
                   <p className="text-ink-3 font-mono mt-3 text-[0.6875rem]">
@@ -91,7 +87,6 @@ export function Conversation({ title, messages, live, loading, onRetry }: Props)
                   <>
                     <Answer
                       text={live.text}
-                      sources={live.sources}
                       streaming={live.streaming}
                       muted={live.grounded === false}
                     />

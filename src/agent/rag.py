@@ -134,9 +134,7 @@ def build_messages(
     history: Sequence[tuple[str, str]] = (),
 ) -> list[dict[str, str]]:
     rendered = [
-        prompts.format_source(
-            s.number, s.heading_path, s.pages, s.content, bool(s.image_path)
-        )
+        prompts.format_source(s.number, s.heading_path, s.pages, s.content)
         for s in sources
     ]
 
