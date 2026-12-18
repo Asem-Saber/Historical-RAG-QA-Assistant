@@ -59,6 +59,7 @@ RETRIEVAL_CONFIG = CONFIG.get("retrieval", {})
 AUTH_CONFIG = CONFIG.get("auth", {})
 API_CONFIG = CONFIG.get("api", {})
 TRACING_CONFIG = CONFIG.get("tracing", {})
+REDIS_CONFIG = CONFIG.get("redis", {})
 
 
 LOG_FILE = resolve_path(PATHS_CONFIG.get("log_file", "logs/quire.log"))
@@ -77,6 +78,14 @@ DATABASE_URL = (
 )
 DATABASE_DSN = DATABASE_URL.replace("+psycopg", "")
 DB_CONNECT_TIMEOUT = int(DATABASE_CONFIG.get("connect_timeout", 5))
+
+
+REDIS_HOST = _env("REDIS_HOST", REDIS_CONFIG.get("host", "127.0.0.1"))
+REDIS_PORT = int(_env("REDIS_PORT", REDIS_CONFIG.get("port", 6379)))
+REDIS_DB = int(_env("REDIS_DB", REDIS_CONFIG.get("db", 0)))
+REDIS_PASSWORD = _env("REDIS_PASSWORD", REDIS_CONFIG.get("password", "")) or ""
+REDIS_SOCKET_TIMEOUT = float(REDIS_CONFIG.get("socket_timeout", 2))
+REDIS_CONNECT_TIMEOUT = float(REDIS_CONFIG.get("connect_timeout", 2))
 
 
 QDRANT_URL = _env("QDRANT_URL", QDRANT_CONFIG.get("url", "http://localhost:6333"))

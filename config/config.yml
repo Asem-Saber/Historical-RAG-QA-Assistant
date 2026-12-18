@@ -73,6 +73,13 @@ retrieval:
   min_score: 0.0
   max_question_chars: 2000
 
+redis:
+  host: 127.0.0.1
+  port: 6379
+  db: 0
+  socket_timeout: 2
+  connect_timeout: 2
+
 auth:
   algorithm: HS256
   access_token_minutes: 1440

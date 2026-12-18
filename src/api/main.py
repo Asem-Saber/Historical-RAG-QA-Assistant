@@ -13,7 +13,7 @@ from src.core.config import (
     setup_logging,
 )
 from src.core.tracing import setup_tracing, shutdown_tracing
-from src.db import qdrant, storage
+from src.db import qdrant, redis, storage
 from src.temporal.client import close_shared_client
 
 log = logging.getLogger(__name__)
@@ -31,6 +31,7 @@ async def lifespan(app: FastAPI):
     log.info("api ready")
     yield
     await close_shared_client()
+    await redis.close()
     shutdown_tracing()
 
 

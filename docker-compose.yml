@@ -10,6 +10,9 @@ x-app-env: &app-env
   SEAWEEDFS_ENDPOINT_URL: http://seaweedfs:8333
   SEAWEEDFS_ACCESS_KEY: ${SEAWEEDFS_ACCESS_KEY}
   SEAWEEDFS_SECRET_KEY: ${SEAWEEDFS_SECRET_KEY}
+  REDIS_HOST: redis
+  REDIS_PORT: 6379
+  REDIS_PASSWORD: ${REDIS_PASSWORD}
   TEMPORAL_HOST: temporal
   TEMPORAL_PORT: 7233
   BASE_URL: http://litellm:4000
@@ -73,6 +76,24 @@ services:
       - "127.0.0.1:6334:6334"
     volumes:
       - qdrant_data:/qdrant/storage
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: quire-redis
+    profiles: [ "app" ]
+    command: [ "redis-server", "--requirepass", "${REDIS_PASSWORD}", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction", "--appendonly", "yes" ]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: [ "CMD-SHELL", "redis-cli -a $$REDIS_PASSWORD ping | grep -q PONG" ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
     restart: unless-stopped
 
   seaweedfs:
@@ -291,6 +312,8 @@ services:
         condition: service_completed_successfully
       qdrant:
         condition: service_started
+      redis:
+        condition: service_healthy
       seaweedfs:
         condition: service_started
       temporal:
@@ -334,6 +357,7 @@ volumes:
   postgres_data:
   temporal_postgres_data:
   qdrant_data:
+  redis_data:
   seaweedfs_data:
   model_cache:
   langfuse_postgres_data:
