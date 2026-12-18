@@ -24,11 +24,18 @@ x-app-env: &app-env
   LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY}
   LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY}
 
+x-source-mounts: &source-mounts
+  - ./src:/app/src:ro
+  - ./config:/app/config:ro
+  - ./migrations:/app/migrations:ro
+  - ./alembic.ini:/app/alembic.ini:ro
+
 x-app-image: &app-image
   build:
     context: .
   image: quire-app:latest
   profiles: [ "app" ]
+  volumes: *source-mounts
 
 x-langfuse-env: &langfuse-env
   DATABASE_URL: postgresql://langfuse:langfuse@langfuse-postgres:5432/langfuse
@@ -305,7 +312,18 @@ services:
   api:
     <<: *app-image
     container_name: quire-api
-    command: [ "uvicorn", "src.api.main:app", "--host", "0.0.0.0", "--port", "8000" ]
+    command:
+      - uvicorn
+      - src.api.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --reload
+      - --reload-dir
+      - /app/src
+      - --reload-dir
+      - /app/config
     environment: *app-env
     ports:
       - "127.0.0.1:8000:8000"
@@ -334,6 +352,10 @@ services:
     command: [ "python", "-m", "src.temporal.worker" ]
     environment: *app-env
     volumes:
+      - ./src:/app/src:ro
+      - ./config:/app/config:ro
+      - ./migrations:/app/migrations:ro
+      - ./alembic.ini:/app/alembic.ini:ro
       - model_cache:/home/app/.cache
     depends_on:
       migrate:
