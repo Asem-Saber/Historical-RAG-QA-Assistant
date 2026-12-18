@@ -92,6 +92,11 @@ auth:
   max_username_length: 32
   max_name_length: 100
 
+health:
+  timeout_seconds: 2
+  required:
+    - postgres
+
 limits:
   enabled: true
   trusted_proxy: false

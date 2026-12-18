@@ -1,7 +1,7 @@
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 
 from src.api.routes import auth, chat, documents, sessions
@@ -12,6 +12,7 @@ from src.core.config import (
     JWT_SECRET,
     setup_logging,
 )
+from src.core.health import inspect
 from src.core.tracing import setup_tracing, shutdown_tracing
 from src.db import qdrant, redis, storage
 from src.temporal.client import close_shared_client
@@ -54,3 +55,11 @@ app.include_router(chat.router, prefix="/api/v1")
 @app.get("/health", tags=["meta"])
 async def health() -> dict:
     return {"status": "ok", "version": API_VERSION}
+
+
+@app.get("/health/ready", tags=["meta"])
+async def ready(response: Response) -> dict:
+    report = await inspect()
+    if not report.healthy:
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    return {"version": API_VERSION, **report.as_dict()}
