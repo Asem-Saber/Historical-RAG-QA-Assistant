@@ -7,6 +7,7 @@ from sqlalchemy import select
 
 from src.agent import prompts
 from src.agent.llm import Completion, complete
+from src.core import tracing
 from src.core.config import CONTEXT_TOKENS, MIN_SCORE, TOP_K
 from src.db import qdrant, storage
 from src.db.models import Document
@@ -84,6 +85,16 @@ def _asset_path(uri: str | None, user_id: str, document_id: str) -> str | None:
     return key[len(prefix) :] if key.startswith(prefix) else None
 
 
+def _traced(source: "Source") -> dict[str, Any]:
+    return {
+        "number": source.number,
+        "filename": source.filename,
+        "pages": source.pages,
+        "score": round(source.score, 4),
+        "content": source.content,
+    }
+
+
 def _fit_to_budget(hits: list[dict], budget: int) -> list[dict]:
     kept: list[dict] = []
     used = 0
@@ -103,29 +114,45 @@ async def retrieve(
     document_ids: Sequence[str] | None = None,
     min_score: float = MIN_SCORE,
 ) -> list[Source]:
-    hits = await qdrant.search(
-        question, user_id=user_id, limit=top_k, document_ids=document_ids
-    )
-    hits = [h for h in hits if h.get("score", 0.0) >= min_score]
-    hits = _fit_to_budget(hits, CONTEXT_TOKENS)
-
-    names = await _filenames([h["document_id"] for h in hits])
-
-    return [
-        Source(
-            number=index,
-            chunk_id=hit["id"],
-            document_id=hit["document_id"],
-            filename=names.get(hit["document_id"], "unknown"),
-            content_type=hit.get("content_type", "text"),
-            pages=hit.get("pages") or [],
-            heading_path=hit.get("heading_path") or [],
-            score=float(hit.get("score", 0.0)),
-            image_path=_asset_path(hit.get("image_path"), user_id, hit["document_id"]),
-            content=hit.get("content") or "",
+    with tracing.span("retrieve") as span:
+        tracing.record(
+            span,
+            input=question,
+            metadata={
+                "top_k": top_k,
+                "min_score": min_score,
+                "document_ids": list(document_ids) if document_ids else None,
+            },
         )
-        for index, hit in enumerate(hits, start=1)
-    ]
+
+        hits = await qdrant.search(
+            question, user_id=user_id, limit=top_k, document_ids=document_ids
+        )
+        hits = [h for h in hits if h.get("score", 0.0) >= min_score]
+        hits = _fit_to_budget(hits, CONTEXT_TOKENS)
+
+        names = await _filenames([h["document_id"] for h in hits])
+
+        sources = [
+            Source(
+                number=index,
+                chunk_id=hit["id"],
+                document_id=hit["document_id"],
+                filename=names.get(hit["document_id"], "unknown"),
+                content_type=hit.get("content_type", "text"),
+                pages=hit.get("pages") or [],
+                heading_path=hit.get("heading_path") or [],
+                score=float(hit.get("score", 0.0)),
+                image_path=_asset_path(
+                    hit.get("image_path"), user_id, hit["document_id"]
+                ),
+                content=hit.get("content") or "",
+            )
+            for index, hit in enumerate(hits, start=1)
+        ]
+
+        tracing.record(span, output=[_traced(source) for source in sources])
+        return sources
 
 
 def build_messages(

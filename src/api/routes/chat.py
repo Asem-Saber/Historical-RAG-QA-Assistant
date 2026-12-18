@@ -8,6 +8,7 @@ from src.agent import prompts, rag
 from src.agent.llm import LLMError, NotConfigured, RateLimited, stream
 from src.api.dependencies import CurrentUser, SessionDep
 from src.api.sse import HEADERS, event
+from src.core import tracing
 from src.core.schemas import ChatRequest, ChatResponse, SourceResponse
 from src.db import chats
 from src.db.embeddings import EmbeddingError
@@ -42,10 +43,17 @@ async def load_session(
 
 
 async def open_turn(
-    db: AsyncSession, request: ChatRequest, user_id: str, existing: ChatSession | None
+    db: AsyncSession,
+    request: ChatRequest,
+    user_id: str,
+    existing: ChatSession | None,
+    session_id: str,
 ) -> ChatSession:
     chat_session = existing or await chats.create(
-        db, user_id, title=chats.derive_title(request.question)
+        db,
+        user_id,
+        title=chats.derive_title(request.question),
+        session_id=session_id,
     )
     if request.scopes_documents:
         chat_session.document_ids = request.document_ids
@@ -91,44 +99,56 @@ async def persist_answer(
 @router.post("", response_model=ChatResponse)
 async def chat(request: ChatRequest, user: CurrentUser, db: SessionDep) -> ChatResponse:
     existing, document_ids = await load_session(db, request, user.id)
-    history = await gather_history(db, existing)
-    sources = await gather_sources(request, user.id, document_ids)
-    chat_session = await open_turn(db, request, user.id, existing)
+    session_id = existing.id if existing else chats.new_id()
 
-    if not sources:
+    with tracing.attributes(
+        user_id=user.id,
+        session_id=session_id,
+        trace_name="chat.answer",
+    ), tracing.span("chat.answer") as root:
+        tracing.record(root, input=request.question)
+        history = await gather_history(db, existing)
+        sources = await gather_sources(request, user.id, document_ids)
+        chat_session = await open_turn(db, request, user.id, existing, session_id)
+
+        if not sources:
+            await chats.add_message(
+                db, chat_session.id, "assistant", prompts.NO_CONTEXT, sources=[]
+            )
+            tracing.record(
+                root, output=prompts.NO_CONTEXT, metadata={"grounded": False}
+            )
+            return ChatResponse(
+                question=request.question,
+                answer=prompts.NO_CONTEXT,
+                grounded=False,
+                session_id=chat_session.id,
+            )
+
+        try:
+            completion = await rag.complete(
+                rag.build_messages(request.question, sources, history)
+            )
+        except LLMError as exc:
+            log.warning("completion failed for %s: %s", user.id, exc)
+            raise upstream_error(exc) from exc
+
+        rendered = [source.to_dict() for source in sources]
         await chats.add_message(
-            db, chat_session.id, "assistant", prompts.NO_CONTEXT, sources=[]
+            db, chat_session.id, "assistant", completion.text, sources=rendered
         )
+        tracing.record(root, output=completion.text, metadata={"grounded": True})
+
         return ChatResponse(
             question=request.question,
-            answer=prompts.NO_CONTEXT,
-            grounded=False,
+            answer=completion.text,
+            grounded=True,
             session_id=chat_session.id,
+            model=completion.model,
+            usage=completion.usage,
+            cited=rag.cited(completion.text),
+            sources=[SourceResponse(**source) for source in rendered],
         )
-
-    try:
-        completion = await rag.complete(
-            rag.build_messages(request.question, sources, history)
-        )
-    except LLMError as exc:
-        log.warning("completion failed for %s: %s", user.id, exc)
-        raise upstream_error(exc) from exc
-
-    rendered = [source.to_dict() for source in sources]
-    await chats.add_message(
-        db, chat_session.id, "assistant", completion.text, sources=rendered
-    )
-
-    return ChatResponse(
-        question=request.question,
-        answer=completion.text,
-        grounded=True,
-        session_id=chat_session.id,
-        model=completion.model,
-        usage=completion.usage,
-        cited=rag.cited(completion.text),
-        sources=[SourceResponse(**source) for source in rendered],
-    )
 
 
 @router.post("/stream")
@@ -136,11 +156,19 @@ async def chat_stream(
     request: ChatRequest, user: CurrentUser, db: SessionDep
 ) -> StreamingResponse:
     existing, document_ids = await load_session(db, request, user.id)
-    history = await gather_history(db, existing)
-    sources = await gather_sources(request, user.id, document_ids)
-    chat_session = await open_turn(db, request, user.id, existing)
+    session_id = existing.id if existing else chats.new_id()
 
-    session_id = chat_session.id
+    trace_id = tracing.new_trace_id()
+    with tracing.attributes(
+        user_id=user.id,
+        session_id=session_id,
+        trace_name="chat.stream",
+    ), tracing.span("chat.prepare", trace_context={"trace_id": trace_id}) as root:
+        tracing.record(root, input=request.question)
+        history = await gather_history(db, existing)
+        sources = await gather_sources(request, user.id, document_ids)
+        chat_session = await open_turn(db, request, user.id, existing, session_id)
+
     title = chat_session.title
     rendered = [source.to_dict() for source in sources]
 
@@ -157,11 +185,16 @@ async def chat_stream(
         info: dict = {}
         parts: list[str] = []
         try:
-            async for piece in stream(
-                rag.build_messages(request.question, sources, history), info=info
+            with tracing.attributes(
+                user_id=user.id, session_id=session_id, trace_name="chat.stream"
             ):
-                parts.append(piece)
-                yield event("token", {"text": piece})
+                async for piece in stream(
+                    rag.build_messages(request.question, sources, history),
+                    info=info,
+                    trace_context={"trace_id": trace_id},
+                ):
+                    parts.append(piece)
+                    yield event("token", {"text": piece})
         except LLMError as exc:
             log.warning("chat stream failed for %s: %s", user.id, exc)
             yield event("error", {"detail": "the model could not be reached"})

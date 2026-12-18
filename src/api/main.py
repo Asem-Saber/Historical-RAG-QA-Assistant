@@ -12,6 +12,7 @@ from src.core.config import (
     JWT_SECRET,
     setup_logging,
 )
+from src.core.tracing import setup_tracing, shutdown_tracing
 from src.db import qdrant, storage
 from src.temporal.client import close_shared_client
 
@@ -24,11 +25,13 @@ async def lifespan(app: FastAPI):
     if not JWT_SECRET:
         raise RuntimeError("JWT_SECRET is not set; the API cannot issue tokens")
 
+    setup_tracing("quire-api")
     await storage.ensure_bucket()
     await qdrant.ensure_collection()
     log.info("api ready")
     yield
     await close_shared_client()
+    shutdown_tracing()
 
 
 app = FastAPI(title=API_TITLE, version=API_VERSION, lifespan=lifespan)

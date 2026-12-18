@@ -38,15 +38,21 @@ def events(body: str) -> list[tuple[str, dict]]:
 
 @pytest.fixture
 def chat_store(monkeypatch):
-    store = SimpleNamespace(sessions={}, messages=[], created=[], touched=[])
+    store = SimpleNamespace(
+        sessions={}, messages=[], created=[], touched=[], minted=[]
+    )
+
+    def new_id():
+        store.minted.append(f"s{len(store.minted) + 1}")
+        return store.minted[-1]
 
     async def get(db, session_id, user_id):
         found = store.sessions.get(session_id)
         return found if found is not None and found.user_id == user_id else None
 
-    async def create(db, user_id, title=None, document_ids=None):
+    async def create(db, user_id, title=None, document_ids=None, session_id=None):
         record = SimpleNamespace(
-            id=f"s{len(store.sessions) + 1}",
+            id=session_id or f"s{len(store.sessions) + 1}",
             user_id=user_id,
             title=title or "New Chat",
             document_ids=list(document_ids) if document_ids is not None else None,
@@ -75,6 +81,7 @@ def chat_store(monkeypatch):
 
     for name, fn in (
         ("get", get),
+        ("new_id", new_id),
         ("create", create),
         ("add_message", add_message),
         ("touch", touch),

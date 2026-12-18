@@ -1,3 +1,4 @@
+import uuid
 from datetime import UTC, datetime
 from typing import Any, Sequence
 
@@ -9,6 +10,10 @@ from src.core.config import CHAT_MEMORY_MESSAGES, CHAT_TITLE_CHARS
 from src.db.models import ChatMessage, ChatSession
 
 DEFAULT_TITLE = "New Chat"
+
+
+def new_id() -> str:
+    return uuid.uuid4().hex
 
 
 def derive_title(question: str, limit: int = CHAT_TITLE_CHARS) -> str:
@@ -25,8 +30,10 @@ async def create(
     user_id: str,
     title: str | None = None,
     document_ids: Sequence[str] | None = None,
+    session_id: str | None = None,
 ) -> ChatSession:
     record = ChatSession(
+        id=session_id or new_id(),
         user_id=user_id,
         title=title or DEFAULT_TITLE,
         document_ids=list(document_ids) if document_ids is not None else None,
