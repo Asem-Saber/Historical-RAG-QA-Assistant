@@ -11,8 +11,16 @@ interface AuthValue {
   user: UserResponse | null
   status: Status
   signIn: (email: string, password: string) => Promise<void>
-  signUp: (email: string, password: string) => Promise<void>
+  signUp: (details: SignUpDetails) => Promise<void>
   signOut: () => void
+}
+
+export interface SignUpDetails {
+  email: string
+  username: string
+  first_name: string
+  last_name?: string
+  password: string
 }
 
 const AuthContext = createContext<AuthValue | null>(null)
@@ -57,8 +65,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signIn: async (email, password) => {
         accept(await api.post<TokenResponse>('/auth/login', { email, password }))
       },
-      signUp: async (email, password) => {
-        accept(await api.post<TokenResponse>('/auth/register', { email, password }))
+      signUp: async (details) => {
+        accept(await api.post<TokenResponse>('/auth/register', details))
       },
       signOut,
     }

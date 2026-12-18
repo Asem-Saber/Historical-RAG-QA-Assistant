@@ -3,11 +3,16 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from src.core.config import (
+    MAX_NAME_LENGTH,
     MAX_QUESTION_CHARS,
     MAX_TOP_K,
+    MAX_USERNAME_LENGTH,
     MIN_PASSWORD_LENGTH,
+    MIN_USERNAME_LENGTH,
     TOP_K,
 )
+
+USERNAME_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._-]*$"
 from src.db.models import DocumentStatus
 
 PENDING = "Pending"
@@ -33,7 +38,24 @@ def public_status(value: str) -> str:
 
 class RegisterRequest(BaseModel):
     email: EmailStr
+    username: str = Field(
+        min_length=MIN_USERNAME_LENGTH,
+        max_length=MAX_USERNAME_LENGTH,
+        pattern=USERNAME_PATTERN,
+    )
+    first_name: str = Field(min_length=1, max_length=MAX_NAME_LENGTH)
+    last_name: str | None = Field(default=None, max_length=MAX_NAME_LENGTH)
     password: str = Field(min_length=MIN_PASSWORD_LENGTH)
+
+    @field_validator("username", "first_name", "last_name", mode="before")
+    @classmethod
+    def strip(cls, value: str | None) -> str | None:
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("last_name", mode="after")
+    @classmethod
+    def drop_empty(cls, value: str | None) -> str | None:
+        return value or None
 
 
 class LoginRequest(BaseModel):
@@ -52,6 +74,9 @@ class UserResponse(BaseModel):
 
     id: str
     email: str
+    username: str
+    first_name: str
+    last_name: str | None = None
     created_at: datetime
 
 

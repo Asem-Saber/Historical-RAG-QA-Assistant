@@ -85,7 +85,7 @@ export function Workspace() {
             Sources
           </button>
           <span className="font-mono text-ink-3 hidden text-[0.6875rem] sm:inline">
-            {user?.email}
+            {user?.username}
           </span>
           <button
             type="button"

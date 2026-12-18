@@ -12,6 +12,9 @@ export const API = '/api/v1'
 export const aUser: UserResponse = {
   id: 'u1',
   email: 'reader@example.com',
+  username: 'reader',
+  first_name: 'Ada',
+  last_name: 'Lovelace',
   created_at: '2026-12-01T09:00:00Z',
 }
 

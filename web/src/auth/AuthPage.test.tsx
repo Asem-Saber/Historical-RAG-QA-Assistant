@@ -42,19 +42,68 @@ describe('signing in', () => {
   })
 
   it('registers and lands in the workspace', async () => {
+    let sent: unknown
     server.use(
-      http.post(`${API}/auth/register`, () =>
-        HttpResponse.json({ access_token: 'fresh', token_type: 'bearer', expires_in: 60 }),
-      ),
+      http.post(`${API}/auth/register`, async ({ request }) => {
+        sent = await request.json()
+        return HttpResponse.json({
+          access_token: 'fresh',
+          token_type: 'bearer',
+          expires_in: 60,
+        })
+      }),
     )
 
     const { user } = renderApp({ path: '/register', token: null })
 
+    await user.type(screen.getByLabelText('First name'), 'Ada')
+    await user.type(screen.getByLabelText('Last name'), 'Lovelace')
+    await user.type(screen.getByLabelText('Username'), 'ada')
     await user.type(screen.getByLabelText('Email'), 'new@example.com')
     await user.type(screen.getByLabelText('Password'), 'a-good-password')
     await user.click(screen.getByRole('button', { name: 'Create account' }))
 
     expect(await screen.findByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+    expect(sent).toEqual({
+      email: 'new@example.com',
+      username: 'ada',
+      first_name: 'Ada',
+      last_name: 'Lovelace',
+      password: 'a-good-password',
+    })
+  })
+
+  it('leaves the last name out when it is blank', async () => {
+    let sent: Record<string, unknown> = {}
+    server.use(
+      http.post(`${API}/auth/register`, async ({ request }) => {
+        sent = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({
+          access_token: 'fresh',
+          token_type: 'bearer',
+          expires_in: 60,
+        })
+      }),
+    )
+
+    const { user } = renderApp({ path: '/register', token: null })
+
+    await user.type(screen.getByLabelText('First name'), 'Prince')
+    await user.type(screen.getByLabelText('Username'), 'prince')
+    await user.type(screen.getByLabelText('Email'), 'prince@example.com')
+    await user.type(screen.getByLabelText('Password'), 'a-good-password')
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+
+    await waitFor(() => expect(readToken()).toBe('fresh'))
+    expect('last_name' in sent).toBe(false)
+  })
+
+  it('asks only for email and password when signing in', async () => {
+    renderApp({ path: '/login', token: null })
+
+    expect(await screen.findByLabelText('Email')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Username')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('First name')).not.toBeInTheDocument()
   })
 })
 

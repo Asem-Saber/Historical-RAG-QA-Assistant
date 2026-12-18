@@ -26,6 +26,9 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const { status, signIn, signUp } = useAuth()
   const location = useLocation()
   const [email, setEmail] = useState('')
+  const [username, setUsername] = useState('')
+  const [firstName, setFirstName] = useState('')
+  const [lastName, setLastName] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -39,7 +42,15 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
     setError(null)
     setBusy(true)
     try {
-      await (mode === 'login' ? signIn(email, password) : signUp(email, password))
+      await (mode === 'login'
+        ? signIn(email, password)
+        : signUp({
+            email,
+            username,
+            first_name: firstName,
+            last_name: lastName.trim() || undefined,
+            password,
+          }))
     } catch (caught) {
       setError(
         caught instanceof ApiError ? caught.message : 'something went wrong, please try again',
@@ -88,6 +99,40 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
           </p>
 
           <div className="flex flex-col gap-6">
+            {mode === 'register' && (
+              <>
+                <div className="grid grid-cols-2 gap-4">
+                  <Input
+                    label="First name"
+                    name="first_name"
+                    autoComplete="given-name"
+                    required
+                    maxLength={100}
+                    value={firstName}
+                    onChange={(event) => setFirstName(event.target.value)}
+                  />
+                  <Input
+                    label="Last name"
+                    name="last_name"
+                    autoComplete="family-name"
+                    maxLength={100}
+                    value={lastName}
+                    onChange={(event) => setLastName(event.target.value)}
+                  />
+                </div>
+                <Input
+                  label="Username"
+                  name="username"
+                  autoComplete="username"
+                  required
+                  minLength={3}
+                  maxLength={32}
+                  pattern="[A-Za-z0-9][A-Za-z0-9._-]*"
+                  value={username}
+                  onChange={(event) => setUsername(event.target.value)}
+                />
+              </>
+            )}
             <Input
               label="Email"
               type="email"

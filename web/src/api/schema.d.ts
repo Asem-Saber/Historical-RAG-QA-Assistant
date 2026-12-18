@@ -381,6 +381,12 @@ export interface components {
        * Format: email
        */
       email: string
+      /** Username */
+      username: string
+      /** First Name */
+      first_name: string
+      /** Last Name */
+      last_name?: string | null
       /** Password */
       password: string
     }
@@ -439,6 +445,12 @@ export interface components {
       id: string
       /** Email */
       email: string
+      /** Username */
+      username: string
+      /** First Name */
+      first_name: string
+      /** Last Name */
+      last_name?: string | null
       /**
        * Created At
        * Format: date-time

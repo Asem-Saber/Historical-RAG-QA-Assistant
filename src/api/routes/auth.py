@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from src.core.config import ACCESS_TOKEN_MINUTES
@@ -27,13 +27,38 @@ async def register(payload: RegisterRequest, session: SessionDep) -> TokenRespon
     except WeakPassword as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
 
-    user = User(email=payload.email.lower(), hashed_password=hashed)
+    email = payload.email.lower()
+    taken = (
+        await session.execute(
+            select(User.email).where(
+                or_(
+                    User.email == email,
+                    func.lower(User.username) == payload.username.lower(),
+                )
+            )
+        )
+    ).first()
+    if taken is not None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "email already registered" if taken.email == email else "username already taken",
+        )
+
+    user = User(
+        email=email,
+        username=payload.username,
+        first_name=payload.first_name,
+        last_name=payload.last_name,
+        hashed_password=hashed,
+    )
     session.add(user)
     try:
         await session.flush()
     except IntegrityError as exc:
         await session.rollback()
-        raise HTTPException(status.HTTP_409_CONFLICT, "email already registered") from exc
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "email or username already registered"
+        ) from exc
 
     return TokenResponse(
         access_token=create_access_token(user.id),
