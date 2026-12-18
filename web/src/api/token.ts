@@ -1,25 +1,15 @@
-const KEY = 'quire.token'
+// Memory only, deliberately: an access token in localStorage is readable by
+// any injected script, and the refresh cookie restores the session on reload.
+let held: string | null = null
 
 export function readToken(): string | null {
-  try {
-    return localStorage.getItem(KEY)
-  } catch {
-    return null
-  }
+  return held
 }
 
 export function writeToken(token: string): void {
-  try {
-    localStorage.setItem(KEY, token)
-  } catch {
-    /* a private-mode browser still gets a working session, just not a durable one */
-  }
+  held = token
 }
 
 export function clearToken(): void {
-  try {
-    localStorage.removeItem(KEY)
-  } catch {
-    /* nothing to clear */
-  }
+  held = null
 }

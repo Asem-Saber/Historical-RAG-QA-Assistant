@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { expect } from 'vitest'
 import { Routing } from '../App'
+import { writeToken } from '../api/token'
 import { AuthProvider } from '../auth/AuthProvider'
 import { useUi } from '../workspace/store'
 
@@ -19,7 +20,7 @@ interface Options {
 }
 
 export function renderApp({ path = '/app', token = 'a-test-token' }: Options = {}) {
-  if (token) localStorage.setItem('quire.token', token)
+  if (token) writeToken(token)
   useUi.setState({ tab: 'chats', scope: null, activeCitation: null })
 
   const client = quietClient()

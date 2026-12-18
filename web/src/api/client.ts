@@ -1,4 +1,4 @@
-import { clearToken, readToken } from './token'
+import { clearToken, readToken, writeToken } from './token'
 
 export const BASE = '/api/v1'
 
@@ -38,12 +38,41 @@ function detailOf(body: unknown): string | null {
   return null
 }
 
-export async function toApiError(response: Response): Promise<ApiError> {
-  if (response.status === 401) {
-    clearToken()
-    unauthorized()
-  }
+// A 401 from these means bad credentials, not a stale token, so retrying is
+// pointless and renewing from inside a renewal would recurse.
+const OWN_CREDENTIALS = ['/auth/login', '/auth/register', '/auth/refresh']
 
+let renewal: Promise<boolean> | null = null
+
+async function exchange(): Promise<boolean> {
+  const response = await fetch(`${BASE}/auth/refresh`, { method: 'POST' })
+  if (!response.ok) return false
+  const granted = (await response.json()) as { access_token?: unknown }
+  if (typeof granted.access_token !== 'string') return false
+  writeToken(granted.access_token)
+  return true
+}
+
+// Ten requests failing at once must not fire ten refreshes: they share one.
+export function renew(): Promise<boolean> {
+  renewal ??= exchange()
+    .catch(() => false)
+    .finally(() => {
+      renewal = null
+    })
+  return renewal
+}
+
+export function abandon(): void {
+  clearToken()
+  unauthorized()
+}
+
+export function retriable(path: string): boolean {
+  return !OWN_CREDENTIALS.some((own) => path.startsWith(own))
+}
+
+export async function toApiError(response: Response): Promise<ApiError> {
   let served: string | null = null
   try {
     served = detailOf(await response.json())
@@ -65,20 +94,32 @@ export function authHeaders(extra?: HeadersInit): Headers {
   return headers
 }
 
-export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+function send(path: string, init: RequestInit): Promise<Response> {
   const headers = authHeaders(init.headers)
   if (init.body !== undefined && !(init.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json')
   }
+  return fetch(BASE + path, { ...init, headers })
+}
 
-  const response = await fetch(BASE + path, { ...init, headers })
+export async function attempt(path: string, init: RequestInit = {}): Promise<Response> {
+  let response = await send(path, init)
+  if (response.status !== 401 || !retriable(path)) return response
+
+  if (await renew()) response = await send(path, init)
+  if (response.status === 401) abandon()
+  return response
+}
+
+export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await attempt(path, init)
   if (!response.ok) throw await toApiError(response)
   if (response.status === 204) return undefined as T
   return (await response.json()) as T
 }
 
 export async function requestBlob(path: string, signal?: AbortSignal): Promise<Blob> {
-  const response = await fetch(BASE + path, { headers: authHeaders(), signal: signal ?? null })
+  const response = await attempt(path, { signal: signal ?? null })
   if (!response.ok) throw await toApiError(response)
   return response.blob()
 }

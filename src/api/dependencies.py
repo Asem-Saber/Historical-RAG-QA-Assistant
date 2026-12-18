@@ -5,6 +5,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.security import AuthError, decode_access_token
+from src.core.tokens import is_revoked
 from src.db.models import User
 from src.db.session import get_db
 
@@ -26,11 +27,14 @@ async def get_current_user(
         raise unauthorized
 
     try:
-        user_id = decode_access_token(credentials.credentials)
+        claims = decode_access_token(credentials.credentials)
     except AuthError:
         raise unauthorized from None
 
-    user = await session.get(User, user_id)
+    if await is_revoked(claims.user_id, claims.family, claims.issued_at):
+        raise unauthorized
+
+    user = await session.get(User, claims.user_id)
     if user is None:
         raise unauthorized
     return user

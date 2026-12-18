@@ -10,6 +10,7 @@ from src.core.security import (
     create_access_token,
     decode_access_token,
     hash_password,
+    new_family,
     require_secret,
     validate_password,
     verify_password,
@@ -63,14 +64,48 @@ def test_multibyte_passwords_count_bytes_not_characters():
 
 
 def test_token_round_trip(secret):
-    token = create_access_token("user-123")
-    assert decode_access_token(token) == "user-123"
+    token = create_access_token("user-123", "fam-1")
+    claims = decode_access_token(token)
+    assert claims.user_id == "user-123"
+    assert claims.family == "fam-1"
+    assert claims.issued_at > 0
 
 
 def test_expired_token_is_rejected(secret):
-    token = create_access_token("user-123", expires_minutes=-1)
+    token = create_access_token("user-123", "fam-1", expires_minutes=-1)
     with pytest.raises(AuthError):
         decode_access_token(token)
+
+
+def test_token_without_a_family_is_rejected(secret):
+    forged = jwt.encode(
+        {"sub": "user-123", "typ": "access", "iat": int(time.time()), "exp": int(time.time()) + 600},
+        TEST_SECRET,
+        algorithm=JWT_ALGORITHM,
+    )
+    with pytest.raises(AuthError):
+        decode_access_token(forged)
+
+
+def test_a_refresh_shaped_token_cannot_be_used_as_access(secret):
+    forged = jwt.encode(
+        {
+            "sub": "user-123",
+            "fam": "fam-1",
+            "typ": "refresh",
+            "iat": int(time.time()),
+            "exp": int(time.time()) + 600,
+        },
+        TEST_SECRET,
+        algorithm=JWT_ALGORITHM,
+    )
+    with pytest.raises(AuthError):
+        decode_access_token(forged)
+
+
+def test_families_are_unique():
+    assert new_family() != new_family()
+    assert len(new_family()) == 32
 
 
 def test_token_signed_with_another_secret_is_rejected(secret):

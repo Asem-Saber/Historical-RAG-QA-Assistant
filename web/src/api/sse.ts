@@ -1,4 +1,4 @@
-import { ApiError, authHeaders, BASE, toApiError } from './client'
+import { ApiError, abandon, authHeaders, BASE, renew, toApiError } from './client'
 
 export interface SseEvent {
   event: string
@@ -37,16 +37,24 @@ export function parseFrame(frame: string): SseEvent | null {
   return data.length === 0 ? null : { event, data: data.join('\n') }
 }
 
-export async function openStream(request: SseRequest): Promise<Response> {
+function dial(request: SseRequest): Promise<Response> {
   const headers = authHeaders({ Accept: 'text/event-stream' })
   if (request.body !== undefined) headers.set('Content-Type', 'application/json')
 
-  const response = await fetch(BASE + request.path, {
+  return fetch(BASE + request.path, {
     method: request.method ?? (request.body === undefined ? 'GET' : 'POST'),
     headers,
     body: request.body === undefined ? undefined : JSON.stringify(request.body),
     signal: request.signal ?? null,
   })
+}
+
+export async function openStream(request: SseRequest): Promise<Response> {
+  let response = await dial(request)
+  if (response.status === 401) {
+    if (await renew()) response = await dial(request)
+    if (response.status === 401) abandon()
+  }
 
   if (!response.ok) throw await toApiError(response)
   if (!response.body) throw new ApiError(502, 'the stream could not be read')

@@ -42,9 +42,10 @@ explicit = true
 
 [dependency-groups]
 dev = [
+    "fakeredis>=2.41.0",
     "httpx>=0.29.0",
     "pytest>=9.2.0",
-    "pytest-asyncio>=1.5.0"
+    "pytest-asyncio>=1.5.0",
 ]
 
 [tool.hatch.build.targets.wheel]

@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { createContext, use, useCallback, useEffect, useMemo, useState } from 'react'
-import { api, onUnauthorized } from '../api/client'
+import { api, onUnauthorized, renew } from '../api/client'
 import { clearToken, readToken, writeToken } from '../api/token'
 import type { TokenResponse, UserResponse } from '../api/types'
 
@@ -28,8 +28,12 @@ const AuthContext = createContext<AuthValue | null>(null)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
   const [token, setToken] = useState<string | null>(() => readToken())
+  const [booting, setBooting] = useState(true)
 
   const signOut = useCallback(() => {
+    // Fire and forget: the session is over here either way, and a failed
+    // logout call must not strand the user on a page they cannot leave.
+    void api.post('/auth/logout').catch(() => {})
     clearToken()
     setToken(null)
     queryClient.clear()
@@ -41,6 +45,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       queryClient.clear()
     })
   }, [queryClient])
+
+  // The token lives in memory, so a reload starts with nothing. The refresh
+  // cookie is what says whether this is a returning session.
+  useEffect(() => {
+    let live = true
+    void renew().then((restored) => {
+      if (!live) return
+      if (restored) setToken(readToken())
+      setBooting(false)
+    })
+    return () => {
+      live = false
+    }
+  }, [])
 
   const me = useQuery({
     queryKey: ['me', token],
@@ -56,8 +74,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const value = useMemo<AuthValue>(() => {
-    const status: Status =
-      token === null || me.isError ? 'anonymous' : me.data ? 'authenticated' : 'loading'
+    const status: Status = booting
+      ? 'loading'
+      : token === null || me.isError
+        ? 'anonymous'
+        : me.data
+          ? 'authenticated'
+          : 'loading'
 
     return {
       user: me.data ?? null,
@@ -70,7 +93,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       signOut,
     }
-  }, [token, me.data, me.isError, accept, signOut])
+  }, [booting, token, me.data, me.isError, accept, signOut])
 
   return <AuthContext value={value}>{children}</AuthContext>
 }

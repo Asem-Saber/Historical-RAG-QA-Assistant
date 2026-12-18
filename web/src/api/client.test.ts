@@ -1,8 +1,21 @@
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
-import { API, server } from '../test/server'
-import { ApiError, api, onUnauthorized } from './client'
+import { API, aToken, server } from '../test/server'
+import { ApiError, api, onUnauthorized, renew } from './client'
 import { readToken, writeToken } from './token'
+
+function expiring(path: string, accepted: string) {
+  let calls = 0
+  server.use(
+    http.get(`${API}${path}`, ({ request }) => {
+      calls += 1
+      return request.headers.get('Authorization') === `Bearer ${accepted}`
+        ? HttpResponse.json({ ok: true })
+        : new HttpResponse(null, { status: 401 })
+    }),
+  )
+  return () => calls
+}
 
 describe('request', () => {
   it('sends the stored token as a bearer header', async () => {
@@ -29,20 +42,74 @@ describe('request', () => {
   })
 })
 
-describe('error normalisation', () => {
-  it('clears the token and calls the handler on a 401', async () => {
+describe('renewal', () => {
+  it('refreshes once and replays the request', async () => {
+    writeToken('stale')
+    const calls = expiring('/documents', 'fresh')
+    server.use(http.post(`${API}/auth/refresh`, () => HttpResponse.json(aToken('fresh'))))
+
+    await expect(api.get('/documents')).resolves.toEqual({ ok: true })
+
+    expect(readToken()).toBe('fresh')
+    expect(calls()).toBe(2)
+  })
+
+  it('refreshes only once for requests that fail together', async () => {
+    writeToken('stale')
+    expiring('/documents', 'fresh')
+    let refreshes = 0
+    server.use(
+      http.post(`${API}/auth/refresh`, () => {
+        refreshes += 1
+        return HttpResponse.json(aToken('fresh'))
+      }),
+    )
+
+    await Promise.all([api.get('/documents'), api.get('/documents'), api.get('/documents')])
+
+    expect(refreshes).toBe(1)
+  })
+
+  it('signs the user out when the refresh is refused', async () => {
     writeToken('stale')
     const handler = vi.fn()
     onUnauthorized(handler)
-    server.use(http.get(`${API}/auth/me`, () => new HttpResponse(null, { status: 401 })))
+    server.use(http.get(`${API}/documents`, () => new HttpResponse(null, { status: 401 })))
 
-    await expect(api.get('/auth/me')).rejects.toBeInstanceOf(ApiError)
+    await expect(api.get('/documents')).rejects.toBeInstanceOf(ApiError)
 
     expect(readToken()).toBeNull()
     expect(handler).toHaveBeenCalledOnce()
     onUnauthorized(() => {})
   })
 
+  it('does not retry a rejected login', async () => {
+    let refreshes = 0
+    server.use(
+      http.post(`${API}/auth/refresh`, () => {
+        refreshes += 1
+        return HttpResponse.json(aToken('fresh'))
+      }),
+      http.post(`${API}/auth/login`, () =>
+        HttpResponse.json({ detail: 'invalid email or password' }, { status: 401 }),
+      ),
+    )
+
+    await expect(api.post('/auth/login', {})).rejects.toMatchObject({
+      status: 401,
+      message: 'invalid email or password',
+    })
+    expect(refreshes).toBe(0)
+  })
+
+  it('reports a refresh that returns nothing usable as a failure', async () => {
+    server.use(http.post(`${API}/auth/refresh`, () => HttpResponse.json({})))
+
+    await expect(renew()).resolves.toBe(false)
+  })
+})
+
+describe('error normalisation', () => {
   it.each([
     [404, 'not found'],
     [429, 'the model is rate limited'],

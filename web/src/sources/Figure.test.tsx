@@ -2,6 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { writeToken } from '../api/token'
 import { API, server } from '../test/server'
 import { quietClient } from '../test/utils'
 import { Figure } from './Figure'
@@ -21,7 +22,7 @@ describe('Figure', () => {
   // jsdom implements neither, and spreading URL into a stub would cost us the
   // constructor that fetch and msw need.
   beforeEach(() => {
-    localStorage.setItem('quire.token', 'a-test-token')
+    writeToken('a-test-token')
     URL.createObjectURL = vi.fn(() => 'blob:figure')
     URL.revokeObjectURL = vi.fn()
   })

@@ -18,6 +18,10 @@ export const aUser: UserResponse = {
   created_at: '2026-12-01T09:00:00Z',
 }
 
+export function aToken(access_token = 'granted-token') {
+  return { access_token, token_type: 'bearer', expires_in: 1800 }
+}
+
 export function aDocument(overrides: Partial<DocumentResponse> = {}): DocumentResponse {
   return {
     id: 'd1',
@@ -66,6 +70,10 @@ export function sseResponse(frames: string[]) {
 }
 
 export const defaultHandlers = [
+  // No cookie in jsdom, so the default is a signed-out boot. A test that wants
+  // a restored session overrides this with aToken().
+  http.post(`${API}/auth/refresh`, () => new HttpResponse(null, { status: 401 })),
+  http.post(`${API}/auth/logout`, () => new HttpResponse(null, { status: 204 })),
   http.get(`${API}/auth/me`, () => HttpResponse.json(aUser)),
   http.get(`${API}/documents`, () => HttpResponse.json([])),
   http.get(`${API}/documents/events`, () => sseResponse([])),

@@ -48,6 +48,13 @@ def compose_environment() -> dict[str, str]:
 
 _env = get_setting
 
+
+def _flag(name: str, default: bool) -> bool:
+    value = os.environ.get(name)
+    if value is None or value == "":
+        return default
+    return value.strip().lower() in ("1", "true", "yes", "on")
+
 PATHS_CONFIG = CONFIG.get("paths", {})
 DATABASE_CONFIG = CONFIG.get("database", {})
 QDRANT_CONFIG = CONFIG.get("qdrant", {})
@@ -183,7 +190,12 @@ def setup_logging(log_file: Union[str, Path, None] = LOG_FILE, console: bool = F
 
 JWT_SECRET = _env("JWT_SECRET", "")
 JWT_ALGORITHM = str(AUTH_CONFIG.get("algorithm", "HS256"))
-ACCESS_TOKEN_MINUTES = int(AUTH_CONFIG.get("access_token_minutes", 1440))
+ACCESS_TOKEN_MINUTES = int(AUTH_CONFIG.get("access_token_minutes", 30))
+REFRESH_TOKEN_DAYS = int(AUTH_CONFIG.get("refresh_token_days", 30))
+REFRESH_COOKIE_NAME = str(AUTH_CONFIG.get("refresh_cookie_name", "quire_refresh"))
+REFRESH_COOKIE_SECURE = _flag(
+    "REFRESH_COOKIE_SECURE", bool(AUTH_CONFIG.get("refresh_cookie_secure", False))
+)
 MIN_PASSWORD_LENGTH = int(AUTH_CONFIG.get("min_password_length", 8))
 MAX_PASSWORD_BYTES = int(AUTH_CONFIG.get("max_password_bytes", 72))
 MIN_USERNAME_LENGTH = int(AUTH_CONFIG.get("min_username_length", 3))

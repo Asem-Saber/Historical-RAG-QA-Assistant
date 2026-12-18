@@ -82,7 +82,10 @@ redis:
 
 auth:
   algorithm: HS256
-  access_token_minutes: 1440
+  access_token_minutes: 30
+  refresh_token_days: 30
+  refresh_cookie_name: quire_refresh
+  refresh_cookie_secure: false
   min_password_length: 8
   max_password_bytes: 72
   min_username_length: 3
