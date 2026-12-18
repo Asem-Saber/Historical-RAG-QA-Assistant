@@ -61,3 +61,9 @@ markers = [
 ]
 testpaths = ["tests"]
 pythonpath = ["."]
+filterwarnings = [
+    "ignore:The opentelemetry._logs module is deprecated:DeprecationWarning:fastapi.telemetry._api",
+    "ignore:`force_full_page_ocr` is deprecated:DeprecationWarning",
+    "ignore:`rope_scaling` is deprecated:FutureWarning:transformers.configuration_utils",
+    "ignore:`huggingface_hub` cache-system uses symlinks by default:UserWarning",
+]

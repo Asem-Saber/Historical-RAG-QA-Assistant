@@ -18,7 +18,7 @@ INDEXED_FIELDS = ("user_id", "document_id")
 
 @lru_cache(maxsize=1)
 def get_client() -> AsyncQdrantClient:
-    return AsyncQdrantClient(url=QDRANT_URL)
+    return AsyncQdrantClient(url=QDRANT_URL, check_compatibility=False)
 
 
 async def ensure_collection(
