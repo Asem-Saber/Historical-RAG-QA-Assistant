@@ -91,3 +91,9 @@ api:
   chat_memory_messages: 8
   events_poll_seconds: 2.0
   events_heartbeat_seconds: 15.0
+
+tracing:
+  enabled: true
+  base_url: http://localhost:3001
+  environment: local
+  flush_interval: 5

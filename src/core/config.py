@@ -58,6 +58,7 @@ LLM_CONFIG = CONFIG.get("llm", {})
 RETRIEVAL_CONFIG = CONFIG.get("retrieval", {})
 AUTH_CONFIG = CONFIG.get("auth", {})
 API_CONFIG = CONFIG.get("api", {})
+TRACING_CONFIG = CONFIG.get("tracing", {})
 
 
 LOG_FILE = resolve_path(PATHS_CONFIG.get("log_file", "logs/quire.log"))
@@ -136,6 +137,15 @@ PICTURE_AREA_THRESHOLD = float(INGESTION_CONFIG.get("picture_area_threshold", 0.
 
 LLM_API_KEY = _env("LITELLM_MASTER_KEY", "")
 LLM_BASE_URL = _env("BASE_URL", "https://openrouter.ai/api/v1")
+
+TRACING_ENABLED = bool(TRACING_CONFIG.get("enabled", True))
+TRACING_ENVIRONMENT = str(TRACING_CONFIG.get("environment", "local"))
+TRACING_FLUSH_INTERVAL = float(TRACING_CONFIG.get("flush_interval", 5))
+LANGFUSE_PUBLIC_KEY = _env("LANGFUSE_PUBLIC_KEY", "")
+LANGFUSE_SECRET_KEY = _env("LANGFUSE_SECRET_KEY", "")
+LANGFUSE_BASE_URL = _env(
+    "LANGFUSE_BASE_URL", TRACING_CONFIG.get("base_url", "http://localhost:3001")
+)
 
 
 def setup_logging(log_file: Union[str, Path, None] = LOG_FILE, console: bool = False,
