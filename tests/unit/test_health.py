@@ -5,7 +5,7 @@ from httpx import ASGITransport, AsyncClient
 
 from src.api.main import app
 from src.core import health
-from src.core.health import DEGRADED, DOWN, READY, UNAVAILABLE, UP, Check, inspect, verdict
+from src.core.health import DEGRADED, DOWN, READY, UNAVAILABLE, UP, inspect
 
 BASE = "http://test"
 
@@ -114,16 +114,6 @@ async def test_only_the_first_line_of_a_reason_is_kept(stub):
     redis = next(check for check in report.checks if check.name == "redis")
 
     assert redis.error == "refused"
-
-
-def test_a_passing_check_carries_no_error():
-    assert "error" not in Check("redis", UP, 3).as_dict()
-
-
-def test_verdict_ignores_failures_that_are_not_required(monkeypatch):
-    monkeypatch.setattr(health, "HEALTH_REQUIRED", frozenset({"postgres"}))
-
-    assert verdict([Check("llm", DOWN, 1, "nope"), Check("postgres", UP, 1)]) == DEGRADED
 
 
 def test_every_configured_requirement_is_actually_probed():

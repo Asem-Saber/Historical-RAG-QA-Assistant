@@ -74,10 +74,3 @@ async def consume(bucket: str, identity: str) -> Verdict:
     except Exception:
         log.warning("could not measure the %s window", bucket, exc_info=True)
         return Verdict(False, rule.per_seconds)
-
-
-async def reset(bucket: str, identity: str) -> None:
-    try:
-        await get_client().delete(_key(bucket, identity))
-    except Exception:
-        log.warning("could not clear the %s window", bucket, exc_info=True)

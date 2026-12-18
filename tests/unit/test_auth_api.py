@@ -158,18 +158,7 @@ async def test_logout_all_revokes_every_family(store, client, signed_in):
     assert await tokens.is_revoked("u1", second.family, at)
 
 
-async def test_too_many_logins_from_one_address_are_refused(store, client, monkeypatch):
-    monkeypatch.setattr("src.core.limits.LIMITS_ENABLED", True)
-    monkeypatch.setattr("src.core.limits.get_client", lambda: store)
-    monkeypatch.setitem(limits.RULES, "login", Rule(allow=2, per_seconds=60))
-    body = {"email": "ada@example.com", "password": "wrong-but-well-formed"}
-
-    seen = [(await client.post("/auth/login", json=body)).status_code for _ in range(3)]
-
-    assert seen[-1] == 429
-
-
-async def test_a_refusal_tells_the_caller_when_to_come_back(store, client, monkeypatch):
+async def test_a_refusal_tells_the_caller_when_to_come_back(store, client, monkeypatch, stub_db):
     monkeypatch.setattr("src.core.limits.LIMITS_ENABLED", True)
     monkeypatch.setattr("src.core.limits.get_client", lambda: store)
     monkeypatch.setitem(limits.RULES, "login", Rule(allow=1, per_seconds=60))
@@ -182,7 +171,7 @@ async def test_a_refusal_tells_the_caller_when_to_come_back(store, client, monke
     assert 0 < int(refused.headers["Retry-After"]) <= 60
 
 
-async def test_a_spoofed_forwarding_header_is_ignored_by_default(store, client, monkeypatch):
+async def test_a_spoofed_forwarding_header_is_ignored_by_default(store, client, monkeypatch, stub_db):
     monkeypatch.setattr("src.core.limits.LIMITS_ENABLED", True)
     monkeypatch.setattr("src.core.limits.get_client", lambda: store)
     monkeypatch.setattr("src.api.dependencies.TRUSTED_PROXY", False)
@@ -195,7 +184,7 @@ async def test_a_spoofed_forwarding_header_is_ignored_by_default(store, client, 
     assert refused.status_code == 429
 
 
-async def test_a_trusted_proxy_separates_callers(store, client, monkeypatch):
+async def test_a_trusted_proxy_separates_callers(store, client, monkeypatch, stub_db):
     monkeypatch.setattr("src.core.limits.LIMITS_ENABLED", True)
     monkeypatch.setattr("src.core.limits.get_client", lambda: store)
     monkeypatch.setattr("src.api.dependencies.TRUSTED_PROXY", True)

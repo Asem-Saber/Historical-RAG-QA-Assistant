@@ -24,6 +24,32 @@ def no_rate_limits(monkeypatch):
     monkeypatch.setattr("src.core.limits.LIMITS_ENABLED", False)
 
 
+@pytest.fixture(autouse=True)
+def no_live_database(monkeypatch):
+    def refuse():
+        raise AssertionError(
+            "a unit test tried to open a real database session; use the stub_db "
+            "fixture. Without this guard it would quietly use your dev Postgres "
+            "and only fail in CI."
+        )
+
+    monkeypatch.setattr("src.db.session.get_sessionmaker", refuse)
+
+
+class NoRows:
+    def scalar_one_or_none(self):
+        return None
+
+    def scalars(self):
+        return self
+
+    def all(self):
+        return []
+
+    def first(self):
+        return None
+
+
 class StubSession:
     def __init__(self) -> None:
         self.commits = 0
@@ -32,6 +58,12 @@ class StubSession:
 
     async def get(self, model, primary_key):
         return self.rows.get(primary_key)
+
+    async def execute(self, *args, **kwargs):
+        return NoRows()
+
+    def add(self, instance) -> None:
+        pass
 
     async def commit(self) -> None:
         self.commits += 1
