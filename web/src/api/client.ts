@@ -12,11 +12,11 @@ export class ApiError extends Error {
   }
 }
 
-// A 401 is deliberately absent: on the login page the server's own wording
-// ("invalid email or password") is the only useful thing to show.
+// 401 and 429 are deliberately absent: the server's own wording is the only
+// useful thing to show. A 429 is now either our rate limiter or the model's,
+// and only the server knows which.
 const WORDING: Record<number, string> = {
   404: 'not found',
-  429: 'the model is rate limited',
   502: 'the model could not be reached',
   503: 'the model could not be reached',
 }

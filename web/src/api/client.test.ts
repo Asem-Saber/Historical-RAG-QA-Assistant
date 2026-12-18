@@ -112,7 +112,6 @@ describe('renewal', () => {
 describe('error normalisation', () => {
   it.each([
     [404, 'not found'],
-    [429, 'the model is rate limited'],
     [502, 'the model could not be reached'],
     [503, 'the model could not be reached'],
   ])('rewords a %i', async (status, message) => {
@@ -127,6 +126,18 @@ describe('error normalisation', () => {
       message,
     })
   })
+
+  it.each([['too many requests, try again shortly'], ['the model is rate limited']])(
+    'keeps the server wording for a 429 saying %s',
+    async (detail) => {
+      server.use(http.post(`${API}/chat`, () => HttpResponse.json({ detail }, { status: 429 })))
+
+      await expect(api.post('/chat', { question: 'q' })).rejects.toMatchObject({
+        status: 429,
+        message: detail,
+      })
+    },
+  )
 
   it('keeps the server wording for an upload rejection', async () => {
     server.use(

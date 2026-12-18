@@ -64,6 +64,7 @@ INGESTION_CONFIG = CONFIG.get("ingestion", {})
 LLM_CONFIG = CONFIG.get("llm", {})
 RETRIEVAL_CONFIG = CONFIG.get("retrieval", {})
 AUTH_CONFIG = CONFIG.get("auth", {})
+LIMITS_CONFIG = CONFIG.get("limits", {})
 API_CONFIG = CONFIG.get("api", {})
 TRACING_CONFIG = CONFIG.get("tracing", {})
 REDIS_CONFIG = CONFIG.get("redis", {})
@@ -201,6 +202,13 @@ MAX_PASSWORD_BYTES = int(AUTH_CONFIG.get("max_password_bytes", 72))
 MIN_USERNAME_LENGTH = int(AUTH_CONFIG.get("min_username_length", 3))
 MAX_USERNAME_LENGTH = int(AUTH_CONFIG.get("max_username_length", 32))
 MAX_NAME_LENGTH = int(AUTH_CONFIG.get("max_name_length", 100))
+
+LIMITS_ENABLED = _flag("LIMITS_ENABLED", bool(LIMITS_CONFIG.get("enabled", True)))
+TRUSTED_PROXY = _flag("TRUSTED_PROXY", bool(LIMITS_CONFIG.get("trusted_proxy", False)))
+LIMIT_RULES = {
+    str(name): (int(rule["allow"]), int(rule["per_seconds"]))
+    for name, rule in (LIMITS_CONFIG.get("rules") or {}).items()
+}
 
 API_TITLE = str(API_CONFIG.get("title", "Quire"))
 API_VERSION = str(API_CONFIG.get("version", "0.1.0"))

@@ -6,8 +6,9 @@ from httpx import ASGITransport, AsyncClient
 
 from src.api.dependencies import get_current_user
 from src.api.main import app
-from src.core import tokens
+from src.core import limits, tokens
 from src.core.config import REFRESH_COOKIE_NAME
+from src.core.limits import Rule
 from src.core.security import decode_access_token
 
 API = "http://test/api/v1"
@@ -155,6 +156,56 @@ async def test_logout_all_revokes_every_family(store, client, signed_in):
     assert response.status_code == 204
     assert await tokens.is_revoked("u1", first.family, at)
     assert await tokens.is_revoked("u1", second.family, at)
+
+
+async def test_too_many_logins_from_one_address_are_refused(store, client, monkeypatch):
+    monkeypatch.setattr("src.core.limits.LIMITS_ENABLED", True)
+    monkeypatch.setattr("src.core.limits.get_client", lambda: store)
+    monkeypatch.setitem(limits.RULES, "login", Rule(allow=2, per_seconds=60))
+    body = {"email": "ada@example.com", "password": "wrong-but-well-formed"}
+
+    seen = [(await client.post("/auth/login", json=body)).status_code for _ in range(3)]
+
+    assert seen[-1] == 429
+
+
+async def test_a_refusal_tells_the_caller_when_to_come_back(store, client, monkeypatch):
+    monkeypatch.setattr("src.core.limits.LIMITS_ENABLED", True)
+    monkeypatch.setattr("src.core.limits.get_client", lambda: store)
+    monkeypatch.setitem(limits.RULES, "login", Rule(allow=1, per_seconds=60))
+    body = {"email": "ada@example.com", "password": "wrong-but-well-formed"}
+
+    await client.post("/auth/login", json=body)
+    refused = await client.post("/auth/login", json=body)
+
+    assert refused.status_code == 429
+    assert 0 < int(refused.headers["Retry-After"]) <= 60
+
+
+async def test_a_spoofed_forwarding_header_is_ignored_by_default(store, client, monkeypatch):
+    monkeypatch.setattr("src.core.limits.LIMITS_ENABLED", True)
+    monkeypatch.setattr("src.core.limits.get_client", lambda: store)
+    monkeypatch.setattr("src.api.dependencies.TRUSTED_PROXY", False)
+    monkeypatch.setitem(limits.RULES, "login", Rule(allow=1, per_seconds=60))
+    body = {"email": "ada@example.com", "password": "wrong-but-well-formed"}
+
+    await client.post("/auth/login", json=body)
+    refused = await client.post("/auth/login", json=body, headers={"X-Real-IP": "9.9.9.9"})
+
+    assert refused.status_code == 429
+
+
+async def test_a_trusted_proxy_separates_callers(store, client, monkeypatch):
+    monkeypatch.setattr("src.core.limits.LIMITS_ENABLED", True)
+    monkeypatch.setattr("src.core.limits.get_client", lambda: store)
+    monkeypatch.setattr("src.api.dependencies.TRUSTED_PROXY", True)
+    monkeypatch.setitem(limits.RULES, "login", Rule(allow=1, per_seconds=60))
+    body = {"email": "ada@example.com", "password": "wrong-but-well-formed"}
+
+    await client.post("/auth/login", json=body, headers={"X-Real-IP": "1.1.1.1"})
+    other = await client.post("/auth/login", json=body, headers={"X-Real-IP": "2.2.2.2"})
+
+    assert other.status_code != 429
 
 
 async def test_refresh_fails_loudly_when_redis_is_down(broken, client):

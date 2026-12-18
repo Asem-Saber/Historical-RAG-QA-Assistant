@@ -92,6 +92,17 @@ auth:
   max_username_length: 32
   max_name_length: 100
 
+limits:
+  enabled: true
+  trusted_proxy: false
+  rules:
+    login: { allow: 5, per_seconds: 60 }
+    register: { allow: 3, per_seconds: 3600 }
+    refresh: { allow: 30, per_seconds: 3600 }
+    chat: { allow: 20, per_seconds: 60 }
+    upload: { allow: 10, per_seconds: 3600 }
+    general: { allow: 60, per_seconds: 60 }
+
 api:
   title: Quire
   version: 0.1.0

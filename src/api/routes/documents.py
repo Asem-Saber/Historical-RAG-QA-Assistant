@@ -6,11 +6,19 @@ import time
 import uuid
 from collections.abc import AsyncIterator
 
-from fastapi import APIRouter, HTTPException, Query, Response, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    Query,
+    Response,
+    UploadFile,
+    status,
+)
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 
-from src.api.dependencies import CurrentUser, SessionDep
+from src.api.dependencies import CurrentUser, SessionDep, by_user
 from src.api.sse import HEADERS, HEARTBEAT, event
 from src.core.config import (
     API_MAX_PAGE_SIZE,
@@ -62,7 +70,12 @@ async def read_upload(upload: UploadFile) -> tuple[bytes, str]:
     return b"".join(parts), digest.hexdigest()
 
 
-@router.post("", response_model=UploadResponse, status_code=status.HTTP_202_ACCEPTED)
+@router.post(
+    "",
+    response_model=UploadResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(by_user("upload"))],
+)
 async def upload_document(
     user: CurrentUser,
     session: SessionDep,
@@ -120,7 +133,11 @@ async def upload_document(
     )
 
 
-@router.get("", response_model=list[DocumentResponse])
+@router.get(
+    "",
+    response_model=list[DocumentResponse],
+    dependencies=[Depends(by_user("general"))],
+)
 async def list_documents(
     user: CurrentUser,
     session: SessionDep,
@@ -225,7 +242,11 @@ async def get_asset(
     )
 
 
-@router.get("/{document_id}", response_model=DocumentResponse)
+@router.get(
+    "/{document_id}",
+    response_model=DocumentResponse,
+    dependencies=[Depends(by_user("general"))],
+)
 async def get_document(
     document_id: str, user: CurrentUser, session: SessionDep
 ) -> Document:
@@ -235,7 +256,11 @@ async def get_document(
     return document
 
 
-@router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{document_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(by_user("general"))],
+)
 async def delete_document(
     document_id: str, user: CurrentUser, session: SessionDep
 ) -> None:

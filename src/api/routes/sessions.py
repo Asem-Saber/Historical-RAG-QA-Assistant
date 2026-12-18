@@ -1,6 +1,6 @@
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from src.api.dependencies import CurrentUser, SessionDep
+from src.api.dependencies import CurrentUser, SessionDep, by_user
 from src.core.config import API_MAX_PAGE_SIZE, API_PAGE_SIZE
 from src.core.schemas import (
     ChatSessionCreate,
@@ -11,7 +11,11 @@ from src.core.schemas import (
 from src.db import chats
 from src.db.models import ChatSession
 
-router = APIRouter(prefix="/chat/sessions", tags=["chat"])
+router = APIRouter(
+    prefix="/chat/sessions",
+    tags=["chat"],
+    dependencies=[Depends(by_user("general"))],
+)
 
 NOT_FOUND = HTTPException(status.HTTP_404_NOT_FOUND, "chat session not found")
 

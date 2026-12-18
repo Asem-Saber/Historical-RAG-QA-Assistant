@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Cookie, HTTPException, Response, status
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 
@@ -26,7 +26,7 @@ from src.core.tokens import (
     revoke_user,
     rotate,
 )
-from src.api.dependencies import CurrentUser, SessionDep
+from src.api.dependencies import CurrentUser, SessionDep, by_ip
 from src.db.models import User
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -79,7 +79,12 @@ def detach(response: Response) -> None:
     )
 
 
-@router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/register",
+    response_model=TokenResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(by_ip("register"))],
+)
 async def register(
     payload: RegisterRequest, session: SessionDep, response: Response
 ) -> TokenResponse:
@@ -124,7 +129,9 @@ async def register(
     return await grant(response, user.id)
 
 
-@router.post("/login", response_model=TokenResponse)
+@router.post(
+    "/login", response_model=TokenResponse, dependencies=[Depends(by_ip("login"))]
+)
 async def login(
     payload: LoginRequest, session: SessionDep, response: Response
 ) -> TokenResponse:
@@ -140,7 +147,9 @@ async def login(
     return await grant(response, user.id)
 
 
-@router.post("/refresh", response_model=TokenResponse)
+@router.post(
+    "/refresh", response_model=TokenResponse, dependencies=[Depends(by_ip("refresh"))]
+)
 async def refresh(
     response: Response,
     quire_refresh: Annotated[str | None, Cookie(alias=REFRESH_COOKIE_NAME)] = None,

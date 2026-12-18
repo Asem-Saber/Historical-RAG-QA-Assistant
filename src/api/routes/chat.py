@@ -1,12 +1,12 @@
 import logging
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.agent import prompts, rag
 from src.agent.llm import LLMError, NotConfigured, RateLimited, stream
-from src.api.dependencies import CurrentUser, SessionDep
+from src.api.dependencies import CurrentUser, SessionDep, by_user
 from src.api.sse import HEADERS, event
 from src.core import tracing
 from src.core.schemas import ChatRequest, ChatResponse, SourceResponse
@@ -96,7 +96,9 @@ async def persist_answer(
         await chats.touch(db, session_id)
 
 
-@router.post("", response_model=ChatResponse)
+@router.post(
+    "", response_model=ChatResponse, dependencies=[Depends(by_user("chat"))]
+)
 async def chat(request: ChatRequest, user: CurrentUser, db: SessionDep) -> ChatResponse:
     existing, document_ids = await load_session(db, request, user.id)
     session_id = existing.id if existing else chats.new_id()
@@ -151,7 +153,7 @@ async def chat(request: ChatRequest, user: CurrentUser, db: SessionDep) -> ChatR
         )
 
 
-@router.post("/stream")
+@router.post("/stream", dependencies=[Depends(by_user("chat"))])
 async def chat_stream(
     request: ChatRequest, user: CurrentUser, db: SessionDep
 ) -> StreamingResponse:
