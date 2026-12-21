@@ -364,20 +364,39 @@ services:
         condition: service_started
     restart: unless-stopped
 
-  web:
+  web-dev:
     build:
       context: ./web
-    image: quire-web:latest
-    container_name: quire-web
+      target: dev
+    image: quire-web-dev:latest
+    container_name: quire-web-dev
     profiles: [ "app" ]
+    environment:
+      VITE_API_TARGET: http://api:8000
+      VITE_POLL: "1"
     ports:
-      - "127.0.0.1:3000:80"
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./web:/app
+      - web_modules:/app/node_modules
     depends_on:
       api:
         condition: service_healthy
     restart: unless-stopped
 
+  web:
+    build:
+      context: ./web
+      target: runtime
+    image: quire-web:latest
+    container_name: quire-web
+    profiles: [ "prod" ]
+    ports:
+      - "127.0.0.1:3002:80"
+    restart: unless-stopped
+
 volumes:
+  web_modules:
   postgres_data:
   temporal_postgres_data:
   qdrant_data:
