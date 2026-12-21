@@ -1,8 +1,9 @@
 import { useState } from 'react'
+import { ApiError } from '../api/client'
 import type { DocumentResponse, DocumentStatus } from '../api/types'
 import { Button } from '../ui/Button'
 import { useUi } from '../workspace/store'
-import { useDeleteDocument, useDocuments } from './queries'
+import { useDeleteDocument, useDocuments, useReingestDocument } from './queries'
 import { StatusBadge } from './StatusBadge'
 import { UploadDialog } from './UploadDialog'
 
@@ -13,6 +14,7 @@ interface Props {
 export function DocumentsTab({ onScopeChange }: Props) {
   const { data, isLoading } = useDocuments()
   const remove = useDeleteDocument()
+  const rebuild = useReingestDocument()
   const scope = useUi((state) => state.scope)
   const toggleInScope = useUi((state) => state.toggleInScope)
   const [adding, setAdding] = useState(false)
@@ -20,6 +22,14 @@ export function DocumentsTab({ onScopeChange }: Props) {
   const documents = data ?? []
   const ids = documents.map((document) => document.id)
   const inScope = (id: string) => scope === null || scope.includes(id)
+  const starting = rebuild.isPending ? rebuild.variables : null
+
+  const faultOn = (id: string) => {
+    if (!rebuild.isError || rebuild.variables !== id) return null
+    return rebuild.error instanceof ApiError
+      ? rebuild.error.message
+      : 'could not start a rebuild'
+  }
 
   return (
     <div className="flex h-full flex-col">
@@ -75,13 +85,27 @@ export function DocumentsTab({ onScopeChange }: Props) {
                 </span>
               </label>
 
-              <button
-                type="button"
-                onClick={() => remove.mutate(document.id)}
-                className="label-xs text-ink-3 hover:text-bad mt-2 ml-6.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100"
-              >
-                Remove
-              </button>
+              <div className="mt-2 ml-6.5 flex items-center gap-4 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100">
+                <button
+                  type="button"
+                  onClick={() => rebuild.mutate(document.id)}
+                  disabled={starting === document.id}
+                  className="label-xs text-ink-3 hover:text-accent disabled:cursor-default disabled:hover:text-ink-3"
+                >
+                  {starting === document.id ? 'Starting…' : 'Rebuild'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => remove.mutate(document.id)}
+                  className="label-xs text-ink-3 hover:text-bad"
+                >
+                  Remove
+                </button>
+              </div>
+
+              {faultOn(document.id) ? (
+                <p className="text-bad font-ui mt-1.5 ml-6.5 text-xs">{faultOn(document.id)}</p>
+              ) : null}
             </li>
           ))}
         </ul>

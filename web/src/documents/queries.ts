@@ -59,6 +59,14 @@ export function useUploadDocument() {
   })
 }
 
+export function useReingestDocument() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api.post<UploadResponse>(`/documents/${id}/reingest`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: documentsKey }),
+  })
+}
+
 export function useDeleteDocument() {
   const queryClient = useQueryClient()
   return useMutation({

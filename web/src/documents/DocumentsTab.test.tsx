@@ -114,6 +114,83 @@ describe('the documents pane', () => {
     await waitFor(() => expect(screen.queryByText('removed.pdf')).not.toBeInTheDocument())
   })
 
+  it('rebuilds a document without re-uploading it', async () => {
+    let asked: string | null = null
+    server.use(
+      http.get(`${API}/documents`, () =>
+        HttpResponse.json([aDocument({ id: 'd1', filename: 'stale.pdf', status: 'Ready' })]),
+      ),
+      http.post(`${API}/documents/:id/reingest`, ({ params }) => {
+        asked = String(params.id)
+        return HttpResponse.json(
+          { document: aDocument({ id: 'd1', status: 'Pending' }), ingesting: true },
+          { status: 202 },
+        )
+      }),
+    )
+
+    const { user } = await openDocsTab()
+    await user.click(await screen.findByRole('button', { name: 'Rebuild' }))
+
+    await waitFor(() => expect(asked).toBe('d1'))
+  })
+
+  it('still offers a rebuild on a row stuck mid-ingest, and reports the refusal', async () => {
+    server.use(
+      http.get(`${API}/documents`, () =>
+        HttpResponse.json([
+          aDocument({ id: 'd1', filename: 'busy.pdf', status: 'Pending', chunk_count: 0 }),
+        ]),
+      ),
+      http.post(`${API}/documents/:id/reingest`, () =>
+        HttpResponse.json(
+          { detail: 'this document is already being ingested' },
+          { status: 409 },
+        ),
+      ),
+    )
+
+    const { user } = await openDocsTab()
+    await user.click(await screen.findByRole('button', { name: 'Rebuild' }))
+
+    expect(
+      await screen.findByText('this document is already being ingested'),
+    ).toBeInTheDocument()
+  })
+
+  it('a failed document can be rebuilt', async () => {
+    server.use(
+      http.get(`${API}/documents`, () =>
+        HttpResponse.json([aDocument({ id: 'd1', filename: 'broken.pdf', status: 'Failed' })]),
+      ),
+    )
+
+    await openDocsTab()
+
+    expect(await screen.findByRole('button', { name: 'Rebuild' })).toBeEnabled()
+  })
+
+  it('says why a rebuild was refused', async () => {
+    server.use(
+      http.get(`${API}/documents`, () =>
+        HttpResponse.json([aDocument({ id: 'd1', filename: 'gone.pdf', status: 'Failed' })]),
+      ),
+      http.post(`${API}/documents/:id/reingest`, () =>
+        HttpResponse.json(
+          { detail: 'the original file is no longer stored, upload it again' },
+          { status: 409 },
+        ),
+      ),
+    )
+
+    const { user } = await openDocsTab()
+    await user.click(await screen.findByRole('button', { name: 'Rebuild' }))
+
+    expect(
+      await screen.findByText('the original file is no longer stored, upload it again'),
+    ).toBeInTheDocument()
+  })
+
   it('says a duplicate upload added nothing', async () => {
     server.use(
       http.post(`${API}/documents`, () =>
