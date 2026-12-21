@@ -4,11 +4,13 @@ export const BASE = '/api/v1'
 
 export class ApiError extends Error {
   readonly status: number
+  readonly field: string | null
 
-  constructor(status: number, detail: string) {
+  constructor(status: number, detail: string, field: string | null = null) {
     super(detail)
     this.name = 'ApiError'
     this.status = status
+    this.field = field
   }
 }
 
@@ -27,15 +29,59 @@ export function onUnauthorized(handler: () => void): void {
   unauthorized = handler
 }
 
-function detailOf(body: unknown): string | null {
+interface Fault {
+  field: string | null
+  message: string
+}
+
+interface Entry {
+  loc?: unknown
+  msg?: unknown
+  type?: unknown
+  ctx?: Record<string, unknown>
+}
+
+const LABEL: Record<string, string> = {
+  email: 'Email',
+  username: 'Username',
+  password: 'Password',
+  first_name: 'First name',
+  last_name: 'Last name',
+}
+
+// Keyed on pydantic's error type rather than its prose, which carries raw
+// regexes and byte counts no reader should have to decode.
+const RULE: Record<string, (ctx: Record<string, unknown>) => string> = {
+  missing: () => 'is required',
+  string_too_short: (ctx) => `needs at least ${ctx.min_length} characters`,
+  string_too_long: (ctx) => `can be at most ${ctx.max_length} characters`,
+  string_pattern_mismatch: () => 'can use letters, numbers and . _ - only',
+  value_error: () => 'is not valid',
+}
+
+function fieldOf(loc: unknown): string | null {
+  if (!Array.isArray(loc)) return null
+  const last = loc[loc.length - 1]
+  return typeof last === 'string' && last !== 'body' ? last : null
+}
+
+function phrase(field: string | null, entry: Entry): string | null {
+  const rule = typeof entry.type === 'string' ? RULE[entry.type] : undefined
+  if (field && rule) return `${LABEL[field] ?? field} ${rule(entry.ctx ?? {})}`
+  return typeof entry.msg === 'string' ? entry.msg : null
+}
+
+function faultOf(body: unknown): Fault | null {
   if (typeof body !== 'object' || body === null) return null
   const detail = (body as { detail?: unknown }).detail
-  if (typeof detail === 'string') return detail
-  if (Array.isArray(detail)) {
-    const first = detail[0] as { msg?: unknown } | undefined
-    if (first && typeof first.msg === 'string') return first.msg
-  }
-  return null
+  if (typeof detail === 'string') return { field: null, message: detail }
+  if (!Array.isArray(detail)) return null
+
+  const first = detail[0] as Entry | undefined
+  if (!first) return null
+  const field = fieldOf(first.loc)
+  const message = phrase(field, first)
+  return message ? { field, message } : null
 }
 
 // A 401 from these means bad credentials, not a stale token, so retrying is
@@ -72,18 +118,38 @@ export function retriable(path: string): boolean {
   return !OWN_CREDENTIALS.some((own) => path.startsWith(own))
 }
 
+function plural(count: number, unit: string): string {
+  return `${count} ${unit}${count === 1 ? '' : 's'}`
+}
+
+// Only our own limiter sends Retry-After; a 429 relayed from the model has
+// none, so its own wording stands.
+export function waitFor(response: Response): string | null {
+  const seconds = Number(response.headers.get('Retry-After'))
+  if (!Number.isFinite(seconds) || seconds <= 0) return null
+  return seconds < 60
+    ? plural(Math.ceil(seconds), 'second')
+    : plural(Math.ceil(seconds / 60), 'minute')
+}
+
 export async function toApiError(response: Response): Promise<ApiError> {
-  let served: string | null = null
+  let fault: Fault | null = null
   try {
-    served = detailOf(await response.json())
+    fault = faultOf(await response.json())
   } catch {
-    served = null
+    fault = null
+  }
+
+  if (response.status === 429) {
+    const wait = waitFor(response)
+    if (wait) return new ApiError(429, `too many attempts, try again in ${wait}`)
   }
 
   const wording = WORDING[response.status]
   return new ApiError(
     response.status,
-    wording ?? served ?? response.statusText ?? 'request failed',
+    wording ?? fault?.message ?? response.statusText ?? 'request failed',
+    wording ? null : (fault?.field ?? null),
   )
 }
 

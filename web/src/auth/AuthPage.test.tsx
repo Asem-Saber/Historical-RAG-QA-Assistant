@@ -98,6 +98,57 @@ describe('signing in', () => {
     expect('last_name' in sent).toBe(false)
   })
 
+  it('puts a username complaint under the username field', async () => {
+    server.use(
+      http.post(`${API}/auth/register`, () =>
+        HttpResponse.json(
+          {
+            detail: [
+              {
+                loc: ['body', 'username'],
+                msg: "String should match pattern '^[A-Za-z0-9][A-Za-z0-9._-]*$'",
+                type: 'string_pattern_mismatch',
+              },
+            ],
+          },
+          { status: 422 },
+        ),
+      ),
+    )
+
+    const { user } = renderApp({ path: '/register', token: null })
+
+    await user.type(screen.getByLabelText('First name'), 'Asem')
+    await user.type(screen.getByLabelText('Username'), 'asem.saber.ai@gmail.com')
+    await user.type(screen.getByLabelText('Email'), 'asem.saber.ai@gmail.com')
+    await user.type(screen.getByLabelText('Password'), 'a-good-password')
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+
+    const complaint = 'Username can use letters, numbers and . _ - only'
+    await waitFor(() =>
+      expect(screen.getByLabelText('Username')).toHaveAccessibleDescription(complaint),
+    )
+    expect(screen.getByLabelText('Password')).not.toHaveAccessibleDescription()
+    expect(screen.getByLabelText('Password')).not.toHaveAttribute('aria-invalid')
+  })
+
+  it('shows an error that belongs to no field on its own', async () => {
+    server.use(
+      http.post(`${API}/auth/login`, () =>
+        HttpResponse.json({ detail: 'invalid email or password' }, { status: 401 }),
+      ),
+    )
+
+    const { user } = renderApp({ path: '/login', token: null })
+
+    await user.type(screen.getByLabelText('Email'), 'reader@example.com')
+    await user.type(screen.getByLabelText('Password'), 'wrong-password')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('invalid email or password')
+    expect(screen.getByLabelText('Password')).not.toHaveAttribute('aria-invalid')
+  })
+
   it('asks only for email and password when signing in', async () => {
     renderApp({ path: '/login', token: null })
 

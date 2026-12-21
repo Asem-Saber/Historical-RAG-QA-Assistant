@@ -22,6 +22,16 @@ const COPY = {
   },
 } as const
 
+const FIELDS: Record<'login' | 'register', readonly string[]> = {
+  login: ['email', 'password'],
+  register: ['first_name', 'last_name', 'username', 'email', 'password'],
+}
+
+interface Failure {
+  field: string | null
+  message: string
+}
+
 export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const { status, signIn, signUp } = useAuth()
   const location = useLocation()
@@ -30,16 +40,19 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const [failure, setFailure] = useState<Failure | null>(null)
   const [busy, setBusy] = useState(false)
 
   if (status === 'authenticated') return <Navigate to="/app" replace state={location.state} />
 
   const copy = COPY[mode]
+  const shown = FIELDS[mode]
+  const placed = failure?.field && shown.includes(failure.field) ? failure.field : null
+  const hintFor = (name: string) => (placed === name ? failure?.message : null)
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    setError(null)
+    setFailure(null)
     setBusy(true)
     try {
       await (mode === 'login'
@@ -52,8 +65,10 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
             password,
           }))
     } catch (caught) {
-      setError(
-        caught instanceof ApiError ? caught.message : 'something went wrong, please try again',
+      setFailure(
+        caught instanceof ApiError
+          ? { field: caught.field, message: caught.message }
+          : { field: null, message: 'something went wrong, please try again' },
       )
     } finally {
       setBusy(false)
@@ -110,6 +125,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
                     maxLength={100}
                     value={firstName}
                     onChange={(event) => setFirstName(event.target.value)}
+                    hint={hintFor('first_name')}
                   />
                   <Input
                     label="Last name"
@@ -118,6 +134,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
                     maxLength={100}
                     value={lastName}
                     onChange={(event) => setLastName(event.target.value)}
+                    hint={hintFor('last_name')}
                   />
                 </div>
                 <Input
@@ -128,8 +145,10 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
                   minLength={3}
                   maxLength={32}
                   pattern="[A-Za-z0-9][A-Za-z0-9._-]*"
+                  placeholder="letters, numbers and . _ -"
                   value={username}
                   onChange={(event) => setUsername(event.target.value)}
+                  hint={hintFor('username')}
                 />
               </>
             )}
@@ -141,6 +160,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
               required
               value={email}
               onChange={(event) => setEmail(event.target.value)}
+              hint={hintFor('email')}
             />
             <Input
               label="Password"
@@ -151,9 +171,15 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
               minLength={8}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              hint={error}
+              hint={hintFor('password')}
             />
           </div>
+
+          {failure && !placed ? (
+            <p role="alert" className="text-bad font-ui mt-6 text-xs">
+              {failure.message}
+            </p>
+          ) : null}
 
           <Button type="submit" disabled={busy} className="mt-10 w-full py-3">
             {busy ? 'Working…' : copy.action}

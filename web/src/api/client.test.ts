@@ -128,7 +128,7 @@ describe('error normalisation', () => {
   })
 
   it.each([['too many requests, try again shortly'], ['the model is rate limited']])(
-    'keeps the server wording for a 429 saying %s',
+    'keeps the server wording for a 429 without a Retry-After saying %s',
     async (detail) => {
       server.use(http.post(`${API}/chat`, () => HttpResponse.json({ detail }, { status: 429 })))
 
@@ -138,6 +138,27 @@ describe('error normalisation', () => {
       })
     },
   )
+
+  it.each([
+    ['45', 'too many attempts, try again in 45 seconds'],
+    ['1', 'too many attempts, try again in 1 second'],
+    ['60', 'too many attempts, try again in 1 minute'],
+    ['3480', 'too many attempts, try again in 58 minutes'],
+  ])('turns Retry-After %s into a readable wait', async (after, message) => {
+    server.use(
+      http.post(`${API}/auth/register`, () =>
+        HttpResponse.json(
+          { detail: 'too many requests, try again shortly' },
+          { status: 429, headers: { 'Retry-After': after } },
+        ),
+      ),
+    )
+
+    await expect(api.post('/auth/register', {})).rejects.toMatchObject({
+      status: 429,
+      message,
+    })
+  })
 
   it('keeps the server wording for an upload rejection', async () => {
     server.use(
@@ -162,6 +183,73 @@ describe('error normalisation', () => {
     await expect(api.post('/chat', {})).rejects.toMatchObject({
       status: 422,
       message: 'question is required',
+      field: null,
+    })
+  })
+
+  it('names the field a validation error came from', async () => {
+    server.use(
+      http.post(`${API}/auth/register`, () =>
+        HttpResponse.json(
+          {
+            detail: [
+              {
+                loc: ['body', 'username'],
+                msg: "String should match pattern '^[A-Za-z0-9][A-Za-z0-9._-]*$'",
+                type: 'string_pattern_mismatch',
+              },
+            ],
+          },
+          { status: 422 },
+        ),
+      ),
+    )
+
+    await expect(api.post('/auth/register', {})).rejects.toMatchObject({
+      status: 422,
+      field: 'username',
+      message: 'Username can use letters, numbers and . _ - only',
+    })
+  })
+
+  it('spells out a length rule instead of quoting it', async () => {
+    server.use(
+      http.post(`${API}/auth/register`, () =>
+        HttpResponse.json(
+          {
+            detail: [
+              {
+                loc: ['body', 'password'],
+                msg: 'String should have at least 8 characters',
+                type: 'string_too_short',
+                ctx: { min_length: 8 },
+              },
+            ],
+          },
+          { status: 422 },
+        ),
+      ),
+    )
+
+    await expect(api.post('/auth/register', {})).rejects.toMatchObject({
+      field: 'password',
+      message: 'Password needs at least 8 characters',
+    })
+  })
+
+  it('falls back to the server wording for an unrecognised rule', async () => {
+    server.use(
+      http.post(`${API}/auth/register`, () =>
+        HttpResponse.json(
+          { detail: [{ loc: ['body', 'email'], msg: 'that domain is blocked', type: 'odd' }] },
+          { status: 422 },
+        ),
+      ),
+    )
+
+    await expect(api.post('/auth/register', {})).rejects.toMatchObject({
+      field: 'email',
+      message: 'that domain is blocked',
     })
   })
 })
