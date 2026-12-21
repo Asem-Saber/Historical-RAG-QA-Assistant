@@ -102,7 +102,7 @@ limits:
   trusted_proxy: false
   rules:
     login: { allow: 5, per_seconds: 60 }
-    register: { allow: 3, per_seconds: 3600 }
+    register: { allow: 10, per_seconds: 3600 }
     refresh: { allow: 30, per_seconds: 3600 }
     chat: { allow: 20, per_seconds: 60 }
     upload: { allow: 10, per_seconds: 3600 }
