@@ -106,6 +106,12 @@ class UploadResponse(BaseModel):
     workflow_id: str | None = None
 
 
+class ReingestRequest(BaseModel):
+    rtl: bool | None = None
+    fix_digits: bool = False
+    describe_pictures: bool | None = None
+
+
 class ChatRequest(BaseModel):
     question: str = Field(min_length=1, max_length=MAX_QUESTION_CHARS)
     top_k: int = Field(default=TOP_K, ge=1, le=MAX_TOP_K)

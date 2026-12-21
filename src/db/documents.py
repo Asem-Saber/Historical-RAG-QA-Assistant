@@ -41,6 +41,13 @@ async def reset_for_retry(session: AsyncSession, document: Document) -> Document
     return document
 
 
+async def mark_failed(session: AsyncSession, document: Document, error: str) -> Document:
+    document.status = DocumentStatus.FAILED.value
+    document.error_message = error[:1000]
+    await session.flush()
+    return document
+
+
 async def claim(
     session: AsyncSession,
     user_id: str,

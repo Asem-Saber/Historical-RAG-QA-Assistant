@@ -17,6 +17,9 @@ from fastapi import (
 )
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
+from temporalio.client import WorkflowExecutionStatus
+from temporalio.exceptions import WorkflowAlreadyStartedError
+from temporalio.service import RPCError, RPCStatusCode
 
 from src.api.dependencies import CurrentUser, SessionDep, by_user
 from src.api.sse import HEADERS, HEARTBEAT, event
@@ -31,6 +34,7 @@ from src.core.config import (
 from src.core.schemas import (
     DocumentEvent,
     DocumentResponse,
+    ReingestRequest,
     UploadResponse,
     public_status,
 )
@@ -48,6 +52,17 @@ log = logging.getLogger(__name__)
 router = APIRouter(prefix="/documents", tags=["documents"])
 
 READ_CHUNK = 1 << 20
+
+async def still_running(client, document_id: str) -> bool:
+    try:
+        described = await client.get_workflow_handle(
+            workflow_id(document_id)
+        ).describe()
+    except RPCError as exc:
+        if exc.status is RPCStatusCode.NOT_FOUND:
+            return False
+        raise
+    return described.status == WorkflowExecutionStatus.RUNNING
 
 
 async def read_upload(upload: UploadFile) -> tuple[bytes, str]:
@@ -239,6 +254,87 @@ async def get_asset(
         data,
         media_type=mimetypes.guess_type(full_key)[0] or "application/octet-stream",
         headers={"Cache-Control": "private, max-age=3600"},
+    )
+
+
+@router.post(
+    "/{document_id}/reingest",
+    response_model=UploadResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(by_user("upload"))],
+)
+async def reingest_document(
+    document_id: str,
+    user: CurrentUser,
+    session: SessionDep,
+    options: ReingestRequest | None = None,
+) -> UploadResponse:
+    document = await session.get(Document, document_id)
+    if document is None or document.user_id != user.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "document not found")
+
+    try:
+        client = await get_shared_client()
+        running = await still_running(client, document_id)
+    except Exception as exc:
+        log.exception("could not reach temporal for %s", document_id)
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "ingestion could not be queued, try again shortly",
+        ) from exc
+
+    if running:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "this document is already being ingested"
+        )
+
+    if not await storage.exists(document.storage_uri):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "the original file is no longer stored, upload it again",
+        )
+
+    wanted = options or ReingestRequest()
+
+    await qdrant.delete_document(user.id, document_id)
+    await storage.delete_derived(user.id, document_id)
+    await repo.reset_for_retry(session, document)
+    await session.commit()
+
+    try:
+        handle = await client.start_workflow(
+            DocumentIngestionWorkflow.run,
+            IngestParams(
+                document_id=document.id,
+                user_id=user.id,
+                storage_uri=document.storage_uri,
+                filename=document.filename,
+                rtl=wanted.rtl,
+                fix_digits=wanted.fix_digits,
+                describe_pictures=wanted.describe_pictures,
+            ),
+            id=workflow_id(document.id),
+            task_queue=TEMPORAL_TASK_QUEUE,
+        )
+    except WorkflowAlreadyStartedError as exc:
+        await repo.mark_failed(session, document, "a previous ingestion is still running")
+        await session.commit()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "this document is already being ingested"
+        ) from exc
+    except Exception as exc:
+        log.exception("could not start re-ingestion for %s", document_id)
+        await repo.mark_failed(session, document, f"could not be queued: {exc}")
+        await session.commit()
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "ingestion could not be queued, try again shortly",
+        ) from exc
+
+    return UploadResponse(
+        document=DocumentResponse.model_validate(document),
+        ingesting=True,
+        workflow_id=handle.id,
     )
 
 

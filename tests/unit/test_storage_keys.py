@@ -47,3 +47,52 @@ def test_from_uri_rejects_malformed(uri):
 
 def test_object_not_found_is_a_storage_error():
     assert issubclass(storage.ObjectNotFound, storage.StorageError)
+
+
+class FakeS3:
+    def __init__(self) -> None:
+        self.deleted: list[str] = []
+
+    def delete_objects(self, Bucket, Delete):  # noqa: N803
+        self.deleted.extend(item["Key"] for item in Delete["Objects"])
+
+
+@pytest.fixture
+def bucket_holding(monkeypatch):
+    def install(keys):
+        client = FakeS3()
+        monkeypatch.setattr(storage, "_list_keys", lambda bucket, prefix: list(keys))
+        monkeypatch.setattr(storage, "get_client", lambda: client)
+        return client
+
+    return install
+
+
+async def test_delete_derived_spares_the_original_file(bucket_holding):
+    client = bucket_holding(
+        [
+            "u1/d1/raw.pdf",
+            "u1/d1/parsed.json",
+            "u1/d1/chunks.json",
+            "u1/d1/images/picture-0.png",
+        ]
+    )
+
+    removed = await storage.delete_derived("u1", "d1")
+
+    assert removed == 3
+    assert "u1/d1/raw.pdf" not in client.deleted
+    assert sorted(client.deleted) == [
+        "u1/d1/chunks.json",
+        "u1/d1/images/picture-0.png",
+        "u1/d1/parsed.json",
+    ]
+
+
+async def test_delete_prefix_still_takes_everything(bucket_holding):
+    client = bucket_holding(["u1/d1/raw.pdf", "u1/d1/parsed.json"])
+
+    removed = await storage.delete_prefix(storage.document_prefix("u1", "d1"))
+
+    assert removed == 2
+    assert "u1/d1/raw.pdf" in client.deleted

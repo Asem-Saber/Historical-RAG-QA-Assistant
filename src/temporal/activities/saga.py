@@ -18,10 +18,8 @@ async def cleanup_failed(params: SagaParams) -> None:
         log.warning("qdrant cleanup failed for %s", params.document_id, exc_info=True)
 
     try:
-        removed = await storage.delete_prefix(
-            storage.document_prefix(params.user_id, params.document_id)
-        )
-        log.info("removed %d objects for %s", removed, params.document_id)
+        removed = await storage.delete_derived(params.user_id, params.document_id)
+        log.info("removed %d derived objects for %s", removed, params.document_id)
     except Exception:
         log.warning("storage cleanup failed for %s", params.document_id, exc_info=True)
 

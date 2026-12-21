@@ -1,5 +1,6 @@
 import asyncio
 import json
+from collections.abc import Iterable
 from functools import lru_cache
 from typing import Any, BinaryIO
 from urllib.parse import urlparse
@@ -134,9 +135,9 @@ def _list_keys(bucket: str, prefix: str) -> list[str]:
     return keys
 
 
-def _delete_prefix(bucket: str, prefix: str) -> int:
+def _delete_prefix(bucket: str, prefix: str, keep: frozenset[str] = frozenset()) -> int:
     client = get_client()
-    keys = _list_keys(bucket, prefix)
+    keys = [key for key in _list_keys(bucket, prefix) if key not in keep]
     for start in range(0, len(keys), DELETE_BATCH):
         batch = keys[start : start + DELETE_BATCH]
         client.delete_objects(
@@ -201,5 +202,17 @@ async def list_keys(prefix: str, bucket: str = S3_BUCKET) -> list[str]:
     return await asyncio.to_thread(_list_keys, bucket, prefix)
 
 
-async def delete_prefix(prefix: str, bucket: str = S3_BUCKET) -> int:
-    return await asyncio.to_thread(_delete_prefix, bucket, prefix)
+async def delete_prefix(
+    prefix: str, bucket: str = S3_BUCKET, keep: Iterable[str] = ()
+) -> int:
+    return await asyncio.to_thread(_delete_prefix, bucket, prefix, frozenset(keep))
+
+
+async def delete_derived(
+    user_id: str, document_id: str, bucket: str = S3_BUCKET
+) -> int:
+    return await delete_prefix(
+        document_prefix(user_id, document_id),
+        bucket,
+        keep=[raw_key(user_id, document_id)],
+    )
