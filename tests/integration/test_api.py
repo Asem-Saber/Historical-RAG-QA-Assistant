@@ -1,5 +1,3 @@
-import uuid
-
 import pymupdf
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -40,8 +38,8 @@ async def client():
 
 
 @pytest.fixture
-def credentials():
-    return {"email": f"{uuid.uuid4().hex}@example.com", "password": "a-good-password"}
+def credentials(signup):
+    return signup()
 
 
 @pytest.fixture
@@ -107,11 +105,10 @@ async def test_duplicate_email_is_rejected(client, credentials, cleanup):
     assert again.status_code == 409
 
 
-async def test_short_password_is_rejected(client):
-    response = await client.post(
-        f"{API}/auth/register", json={"email": "x@example.com", "password": "short"}
-    )
+async def test_short_password_is_rejected(client, signup):
+    response = await client.post(f"{API}/auth/register", json=signup(password="short"))
     assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", "password"]
 
 
 async def test_login_with_the_right_password(client, credentials, cleanup):
@@ -206,9 +203,11 @@ async def test_empty_upload_is_rejected(client, credentials, cleanup):
     assert response.status_code == 400
 
 
-async def test_one_user_cannot_see_anothers_document(client, cleanup, fake_infra):
-    alice = {"email": f"{uuid.uuid4().hex}@example.com", "password": "a-good-password"}
-    bob = {"email": f"{uuid.uuid4().hex}@example.com", "password": "a-good-password"}
+async def test_one_user_cannot_see_anothers_document(
+    client, cleanup, signup, fake_infra
+):
+    alice = signup()
+    bob = signup()
     alice_token = await register(client, alice, cleanup)
     bob_token = await register(client, bob, cleanup)
 

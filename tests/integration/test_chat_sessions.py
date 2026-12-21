@@ -1,5 +1,3 @@
-import uuid
-
 import pytest
 from sqlalchemy import delete, func, select, text
 
@@ -27,8 +25,8 @@ async def session():
 
 
 @pytest.fixture
-async def user(session):
-    record = User(email=f"{uuid.uuid4().hex}@test.local", hashed_password="x")
+async def user(session, new_user):
+    record = new_user()
     session.add(record)
     await session.flush()
     yield record
@@ -71,8 +69,8 @@ async def test_messages_come_back_in_order_with_their_sources(session, user):
     assert loaded.messages[1].sources == sources
 
 
-async def test_another_users_session_is_invisible(session, user):
-    other = User(email=f"{uuid.uuid4().hex}@test.local", hashed_password="x")
+async def test_another_users_session_is_invisible(session, user, new_user):
+    other = new_user()
     session.add(other)
     await session.flush()
     created = await chats.create(session, user.id)

@@ -1,5 +1,3 @@
-import uuid
-
 import pytest
 from sqlalchemy import delete, text
 
@@ -38,8 +36,8 @@ async def session():
 
 
 @pytest.fixture
-async def user(session):
-    record = User(email=f"{uuid.uuid4().hex}@test.local", hashed_password="x")
+async def user(session, new_user):
+    record = new_user()
     session.add(record)
     await session.flush()
     yield record
@@ -91,8 +89,10 @@ async def test_failed_document_is_reset_and_reingested(session, user):
     assert retry.document.chunk_count == 0
 
 
-async def test_same_hash_for_a_different_user_is_a_separate_document(session, user):
-    other = User(email=f"{uuid.uuid4().hex}@test.local", hashed_password="x")
+async def test_same_hash_for_a_different_user_is_a_separate_document(
+    session, user, new_user
+):
+    other = new_user()
     session.add(other)
     await session.flush()
 

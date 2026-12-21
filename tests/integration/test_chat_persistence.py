@@ -1,5 +1,4 @@
 import json
-import uuid
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -34,8 +33,8 @@ async def client():
 
 
 @pytest.fixture
-async def token(client):
-    credentials = {"email": f"{uuid.uuid4().hex}@example.com", "password": "a-good-password"}
+async def token(client, signup):
+    credentials = signup()
     response = await client.post(f"{API}/auth/register", json=credentials)
     assert response.status_code == 201, response.text
     yield {"Authorization": f"Bearer {response.json()['access_token']}"}
@@ -136,11 +135,11 @@ async def test_a_second_question_reuses_the_session_and_its_scope(client, token)
     assert listed.json()["messages"][1]["sources"][0]["filename"] == "d.pdf"
 
 
-async def test_another_users_session_is_not_reachable(client, token):
+async def test_another_users_session_is_not_reachable(client, token, signup):
     created = await client.post(f"{API}/chat/sessions", headers=token, json={})
     session_id = created.json()["id"]
 
-    other = {"email": f"{uuid.uuid4().hex}@example.com", "password": "a-good-password"}
+    other = signup()
     registered = await client.post(f"{API}/auth/register", json=other)
     headers = {"Authorization": f"Bearer {registered.json()['access_token']}"}
 
