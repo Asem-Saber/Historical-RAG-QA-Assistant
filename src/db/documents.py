@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
@@ -95,6 +96,8 @@ async def set_status(
     status: DocumentStatus,
     **fields,
 ) -> None:
+    if status is DocumentStatus.READY:
+        fields.setdefault("indexed_at", datetime.now(UTC))
     await session.execute(
         update(Document)
         .where(Document.id == document_id)

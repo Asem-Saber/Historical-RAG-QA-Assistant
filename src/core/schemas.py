@@ -93,6 +93,7 @@ class DocumentResponse(BaseModel):
     error_message: str | None = None
     created_at: datetime
     updated_at: datetime
+    indexed_at: datetime | None = None
 
     @field_validator("status", mode="before")
     @classmethod
@@ -111,6 +112,19 @@ class ReingestRequest(BaseModel):
     fix_digits: bool = False
     describe_pictures: bool | None = None
 
+
+class ChunkResponse(BaseModel):
+    index: int
+    kind: str
+    text: str
+    heading_path: list[str] = []
+    pages: list[int] = []
+    n_tokens: int = 0
+
+
+class ChunkPage(BaseModel):
+    total: int
+    chunks: list[ChunkResponse]
 
 class ChatRequest(BaseModel):
     question: str = Field(min_length=1, max_length=MAX_QUESTION_CHARS)

@@ -32,6 +32,8 @@ from src.core.config import (
     TEMPORAL_TASK_QUEUE,
 )
 from src.core.schemas import (
+    ChunkPage,
+    ChunkResponse,
     DocumentEvent,
     DocumentResponse,
     ReingestRequest,
@@ -335,6 +337,46 @@ async def reingest_document(
         document=DocumentResponse.model_validate(document),
         ingesting=True,
         workflow_id=handle.id,
+    )
+
+
+@router.get(
+    "/{document_id}/chunks",
+    response_model=ChunkPage,
+    dependencies=[Depends(by_user("general"))],
+)
+async def list_chunks(
+    document_id: str,
+    user: CurrentUser,
+    session: SessionDep,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> ChunkPage:
+    document = await session.get(Document, document_id)
+    if document is None or document.user_id != user.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "document not found")
+
+    try:
+        stored = await storage.get_json(
+            storage.to_uri(storage.chunks_key(user.id, document_id))
+        )
+    except storage.ObjectNotFound:
+        return ChunkPage(total=0, chunks=[])
+
+    window = stored[offset : offset + limit]
+    return ChunkPage(
+        total=len(stored),
+        chunks=[
+            ChunkResponse(
+                index=chunk.get("index", position + offset),
+                kind=chunk.get("kind", "text"),
+                text=chunk.get("text", ""),
+                heading_path=chunk.get("heading_path", []),
+                pages=chunk.get("pages", []),
+                n_tokens=chunk.get("n_tokens", 0),
+            )
+            for position, chunk in enumerate(window)
+        ],
     )
 
 

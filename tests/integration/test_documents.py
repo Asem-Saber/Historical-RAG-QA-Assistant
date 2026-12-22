@@ -118,5 +118,14 @@ async def test_set_status_updates_fields(session, user):
     assert claim.document.chunk_count == 11
 
 
+async def test_reaching_ready_stamps_indexed_at(session, user):
+    claim = await documents.claim(session, user.id, **payload("1" * 64))
+    await documents.set_status(session, claim.document.id, DocumentStatus.READY)
+    await session.flush()
+    await session.refresh(claim.document)
+
+    assert claim.document.indexed_at is not None
+
+
 async def test_get_by_hash_misses_cleanly(session, user):
     assert await documents.get_by_hash(session, user.id, "0" * 64) is None
