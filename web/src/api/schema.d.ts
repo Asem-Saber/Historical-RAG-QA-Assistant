@@ -175,6 +175,23 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/documents/{document_id}/chunks': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List Chunks */
+    get: operations['list_chunks_api_v1_documents__document_id__chunks_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/documents/{document_id}': {
     parameters: {
       query?: never
@@ -415,6 +432,37 @@ export interface components {
       /** Document Ids */
       document_ids?: string[] | null
     }
+    /** ChunkPage */
+    ChunkPage: {
+      /** Total */
+      total: number
+      /** Chunks */
+      chunks: components['schemas']['ChunkResponse'][]
+    }
+    /** ChunkResponse */
+    ChunkResponse: {
+      /** Index */
+      index: number
+      /** Kind */
+      kind: string
+      /** Text */
+      text: string
+      /**
+       * Heading Path
+       * @default []
+       */
+      heading_path: string[]
+      /**
+       * Pages
+       * @default []
+       */
+      pages: number[]
+      /**
+       * N Tokens
+       * @default 0
+       */
+      n_tokens: number
+    }
     /** DocumentResponse */
     DocumentResponse: {
       /** Id */
@@ -443,6 +491,8 @@ export interface components {
        * Format: date-time
        */
       updated_at: string
+      /** Indexed At */
+      indexed_at?: string | null
     }
     /** HTTPValidationError */
     HTTPValidationError: {
@@ -879,6 +929,40 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['UploadResponse']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  list_chunks_api_v1_documents__document_id__chunks_get: {
+    parameters: {
+      query?: {
+        limit?: number
+        offset?: number
+      }
+      header?: never
+      path: {
+        document_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ChunkPage']
         }
       }
       /** @description Validation Error */

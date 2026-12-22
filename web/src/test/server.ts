@@ -34,6 +34,7 @@ export function aDocument(overrides: Partial<DocumentResponse> = {}): DocumentRe
     error_message: null,
     created_at: '2026-12-01T09:00:00Z',
     updated_at: '2026-12-01T09:05:00Z',
+    indexed_at: '2026-12-01T09:05:00Z',
     ...overrides,
   }
 }

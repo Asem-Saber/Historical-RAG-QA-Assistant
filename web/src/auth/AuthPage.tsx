@@ -145,7 +145,6 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
                   minLength={3}
                   maxLength={32}
                   pattern="[A-Za-z0-9][A-Za-z0-9._-]*"
-                  placeholder="letters, numbers and . _ -"
                   value={username}
                   onChange={(event) => setUsername(event.target.value)}
                   hint={hintFor('username')}

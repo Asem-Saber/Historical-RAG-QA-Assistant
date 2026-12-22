@@ -21,7 +21,7 @@ interface Options {
 
 export function renderApp({ path = '/app', token = 'a-test-token' }: Options = {}) {
   if (token) writeToken(token)
-  useUi.setState({ tab: 'chats', scope: null, activeCitation: null })
+  useUi.setState({ scope: null, activeCitation: null, leftOpen: false, sourcesOpen: false })
 
   const client = quietClient()
   const view = render(

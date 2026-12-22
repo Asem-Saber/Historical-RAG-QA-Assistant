@@ -4,6 +4,9 @@ import { ApiError } from './api/client'
 import { AuthPage } from './auth/AuthPage'
 import { AuthProvider } from './auth/AuthProvider'
 import { RequireAuth } from './auth/RequireAuth'
+import { QualityPage } from './quality/QualityPage'
+import { UploadPage } from './upload/UploadPage'
+import { AppShell } from './workspace/AppShell'
 import { Workspace } from './workspace/Workspace'
 
 export function makeQueryClient(): QueryClient {
@@ -30,18 +33,15 @@ export function Routing() {
         path="/app"
         element={
           <RequireAuth>
-            <Workspace />
+            <AppShell />
           </RequireAuth>
         }
-      />
-      <Route
-        path="/app/c/:sessionId"
-        element={
-          <RequireAuth>
-            <Workspace />
-          </RequireAuth>
-        }
-      />
+      >
+        <Route index element={<Workspace />} />
+        <Route path="c/:sessionId" element={<Workspace />} />
+        <Route path="upload" element={<UploadPage />} />
+        <Route path="quality" element={<QualityPage />} />
+      </Route>
       <Route path="*" element={<Navigate to="/app" replace />} />
     </Routes>
   )

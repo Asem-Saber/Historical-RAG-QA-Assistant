@@ -12,6 +12,8 @@ export type ChatResponse = S['ChatResponse']
 export type ChatMessageResponse = S['ChatMessageResponse']
 export type ChatSessionResponse = S['ChatSessionResponse']
 export type ChatSessionDetail = S['ChatSessionDetail']
+export type ChunkPage = S['ChunkPage']
+export type ChunkResponse = S['ChunkResponse']
 
 export type DocumentStatus = 'Pending' | 'Ready' | 'Failed'
 
