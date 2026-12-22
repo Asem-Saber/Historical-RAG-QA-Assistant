@@ -13,13 +13,17 @@
   --color-accent: #1f4b6e;
   --color-accent-soft: #dce6ee;
   --color-ok: #2f6b4a;
+  --color-ok-soft: #dfe8e0;
   --color-warn: #8a6413;
+  --color-warn-soft: #efe5cf;
   --color-bad: #8e2b20;
   --color-bad-soft: #f0dfdb;
 
   --font-read: "Newsreader", Georgia, "Times New Roman", serif;
   --font-ui: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  --radius-edge: 2px;
 }
 
 @layer base {
@@ -35,12 +39,13 @@
     text-rendering: optimizeLegibility;
   }
 
-  /* Paper grain: fixed so it reads as the surface, not the content. */
+  /* Paper grain: fixed so it reads as the surface, not the content, and below
+     the dialog layer so what opens over the page stays crisp. */
   body::before {
     content: "";
     position: fixed;
     inset: 0;
-    z-index: 50;
+    z-index: 30;
     pointer-events: none;
     opacity: 0.4;
     background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/><feColorMatrix type='saturate' values='0'/></filter><rect width='160' height='160' filter='url(%23n)' opacity='0.055'/></svg>");

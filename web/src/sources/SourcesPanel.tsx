@@ -1,4 +1,5 @@
 import type { SourceResponse } from '../api/types'
+import { Empty } from '../ui/Empty'
 import { useUi } from '../workspace/store'
 import { Figure } from './Figure'
 
@@ -25,9 +26,13 @@ export function SourcesPanel({ sources, cited }: Props) {
       </header>
 
       {sources.length === 0 ? (
-        <p className="text-ink-3 px-5 py-6 text-sm">
-          Retrieved passages appear here, with the ones actually cited marked.
-        </p>
+        <div className="px-5 py-6">
+          <Empty
+            title="No passages yet."
+            note="Retrieved passages appear here, with the ones actually cited marked."
+            compact
+          />
+        </div>
       ) : (
         <ol className="scroll-rule flex-1 overflow-y-auto">
           {sources.map((source) => {

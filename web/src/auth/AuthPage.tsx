@@ -58,12 +58,12 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
       await (mode === 'login'
         ? signIn(email, password)
         : signUp({
-            email,
-            username,
-            first_name: firstName,
-            last_name: lastName.trim() || undefined,
-            password,
-          }))
+          email,
+          username,
+          first_name: firstName,
+          last_name: lastName.trim() || undefined,
+          password,
+        }))
     } catch (caught) {
       setFailure(
         caught instanceof ApiError
@@ -77,30 +77,22 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
 
   return (
     <main className="grid min-h-screen lg:grid-cols-[1.1fr_1fr]">
-      <section className="border-rule relative hidden flex-col justify-between overflow-hidden border-r px-14 py-12 lg:flex">
-        <p className="label-xs text-ink-3">Quire — document research</p>
+      <section className="border-rule relative hidden flex-col justify-center overflow-hidden border-r px-14 py-12 lg:flex">
+        <p className="label-xs text-ink-3 absolute top-12 left-14">Quire — document research</p>
 
         <div className="rise max-w-xl">
           <h1 className="font-read text-[clamp(2.75rem,5vw,4.5rem)] leading-[0.95] font-light tracking-[-0.02em]">
-            Ask your
+            Put your
             <br />
-            <em className="text-accent not-italic">documents</em>
-            <br />a question.
+            <em className="text-accent not-italic">reading</em>
+            <br />
+            to work.
           </h1>
           <p className="font-read text-ink-2 mt-8 max-w-md text-lg leading-relaxed">
-            Upload what you have to read. Quire parses it, indexes it, and answers from it —
-            every claim carrying the page it came from.
+            Add the documents you have to get through. Quire answers from those alone, and pins every
+            claim to the page it came from.
           </p>
         </div>
-
-        <ol className="text-ink-3 font-mono grid max-w-md gap-2 text-xs">
-          {['upload', 'parse', 'index', 'ask', 'cite'].map((step, index) => (
-            <li key={step} className="border-rule flex items-baseline gap-3 border-t pt-2">
-              <span className="text-accent">{String(index + 1).padStart(2, '0')}</span>
-              <span className="tracking-[0.18em] uppercase">{step}</span>
-            </li>
-          ))}
-        </ol>
       </section>
 
       <section className="flex items-center justify-center px-6 py-16">

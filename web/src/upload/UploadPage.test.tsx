@@ -51,6 +51,19 @@ describe('the upload table', () => {
     expect(await screen.findByText('2026-11-19')).toBeInTheDocument()
   })
 
+  it('says how long ago a recent index ran', async () => {
+    const recent = new Date(Date.now() - 25 * 60_000).toISOString()
+    server.use(
+      http.get(`${API}/documents`, () =>
+        HttpResponse.json([aDocument({ id: 'd1', filename: 'fresh.pdf', indexed_at: recent })]),
+      ),
+    )
+
+    openUpload()
+
+    expect(await screen.findByText('25 min ago')).toBeInTheDocument()
+  })
+
   it('leaves the indexed column blank when nothing has been indexed', async () => {
     server.use(
       http.get(`${API}/documents`, () =>

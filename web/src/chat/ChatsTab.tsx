@@ -2,6 +2,7 @@ import * as Menu from '@radix-ui/react-dropdown-menu'
 import { useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import type { DocumentResponse } from '../api/types'
+import { Empty } from '../ui/Empty'
 import { useDeleteSession, useRenameSession, useSessions } from './queries'
 
 function scopeLabel(documentIds: string[] | null | undefined): string {
@@ -52,9 +53,8 @@ export function ChatsTab({ activeId, documents, onNewChat }: Props) {
       {isLoading ? (
         <p className="text-ink-3 px-4 py-6 text-sm">Loading…</p>
       ) : sessions.length === 0 ? (
-        <div className="px-4 py-8">
-          <p className="font-read text-ink-2 text-lg leading-snug">No threads yet.</p>
-          <p className="text-ink-3 mt-2 text-sm">Ask a question and one starts itself.</p>
+        <div className="px-4 py-6">
+          <Empty title="No threads yet." note="Ask a question and one starts itself." compact />
         </div>
       ) : (
         <ul className="flex-1 overflow-y-auto">

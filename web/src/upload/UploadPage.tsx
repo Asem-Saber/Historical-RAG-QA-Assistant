@@ -4,12 +4,13 @@ import type { DocumentResponse, DocumentStatus } from '../api/types'
 import { useDeleteDocument, useDocuments, useReingestDocument } from '../documents/queries'
 import { StatusBadge } from '../documents/StatusBadge'
 import { UploadDialog } from '../documents/UploadDialog'
+import { Empty } from '../ui/Empty'
 import { Icon } from '../workspace/Icon'
 import { ChunksDialog } from './ChunksDialog'
 import { fetchRaw } from './queries'
 import { ViewerDialog } from './ViewerDialog'
 
-type Column = 'filename' | 'status' | 'created_at' | 'updated_at' | 'indexed_at'
+type Column = 'filename' | 'status' | 'created_at' | 'indexed_at'
 
 const SIZES = [10, 25, 50]
 
@@ -81,12 +82,12 @@ export function UploadPage() {
             setPage(0)
           }}
           aria-label="Filter by name"
-          className="border-rule focus:border-accent min-w-0 flex-1 border bg-transparent px-3 py-2 text-sm outline-none transition-colors duration-150"
+          className="border-rule focus:border-accent rounded-edge min-w-0 flex-1 border bg-transparent px-3 py-2 text-sm outline-none transition-colors duration-150"
         />
         <button
           type="button"
           onClick={() => setAdding(true)}
-          className="label-xs bg-ink text-paper hover:bg-ink/85 px-4 py-2.5 transition-colors duration-150"
+          className="label-xs bg-ink text-paper hover:bg-ink/85 rounded-edge px-4 py-2.5 transition-colors duration-150"
         >
           + Add document
         </button>
@@ -97,26 +98,21 @@ export function UploadPage() {
       {isLoading ? (
         <p className="text-ink-3 text-sm">Loading…</p>
       ) : documents.length === 0 ? (
-        <div className="border-rule border px-6 py-12 text-center">
-          <p className="font-read text-ink-2 text-lg">
-            {filter ? 'Nothing matches that name.' : 'Nothing indexed yet.'}
-          </p>
-          {filter ? null : (
-            <p className="text-ink-3 mx-auto mt-2 max-w-md text-sm">
-              Add a PDF and Quire will parse it, chunk it and index it.
-            </p>
-          )}
-        </div>
+        <Empty
+          title={filter ? 'Nothing matches that name.' : 'Nothing indexed yet.'}
+          note={
+            filter ? undefined : 'Add a PDF and Quire will parse it, chunk it and index it.'
+          }
+        />
       ) : (
         <div className="border-rule overflow-x-auto border">
-          <table className="w-full min-w-[56rem] border-collapse text-sm">
+          <table className="w-full min-w-[44rem] border-collapse text-sm">
             <thead>
               <tr className="border-rule bg-raise/40 border-b">
                 <Head label="Title" column="filename" sort={sort} onSort={sortBy} />
                 <th className="label-xs text-ink-3 px-4 py-3 text-left">Type</th>
                 <Head label="Indexing status" column="status" sort={sort} onSort={sortBy} />
                 <Head label="Created at" column="created_at" sort={sort} onSort={sortBy} />
-                <Head label="Updated at" column="updated_at" sort={sort} onSort={sortBy} />
                 <Head label="Last indexed at" column="indexed_at" sort={sort} onSort={sortBy} />
                 <th className="label-xs text-ink-3 px-4 py-3 text-right">Actions</th>
               </tr>
@@ -127,7 +123,10 @@ export function UploadPage() {
                   key={document_.id}
                   className="border-rule hover:bg-raise/30 border-b last:border-b-0 transition-colors duration-150"
                 >
-                  <td className="max-w-[20rem] truncate px-4 py-3" title={document_.filename}>
+                  <td
+                    className="text-ink max-w-[22rem] truncate px-4 py-3"
+                    title={document_.filename}
+                  >
                     {document_.filename}
                   </td>
                   <td className="font-mono text-ink-3 px-4 py-3 text-xs">
@@ -139,15 +138,8 @@ export function UploadPage() {
                       title={document_.error_message}
                     />
                   </td>
-                  <td className="font-mono text-ink-3 px-4 py-3 text-xs">
-                    {day(document_.created_at)}
-                  </td>
-                  <td className="font-mono text-ink-3 px-4 py-3 text-xs">
-                    {day(document_.updated_at)}
-                  </td>
-                  <td className="font-mono text-ink-3 px-4 py-3 text-xs">
-                    {day(document_.indexed_at)}
-                  </td>
+                  <When value={document_.created_at} />
+                  <When value={document_.indexed_at} />
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-1">
                       <Action
@@ -162,12 +154,6 @@ export function UploadPage() {
                         onClick={() => start(document_)}
                       />
                       <Action
-                        label={`Delete ${document_.filename}`}
-                        icon="trash"
-                        tone="bad"
-                        onClick={() => remove.mutate(document_.id)}
-                      />
-                      <Action
                         label={`Download ${document_.filename}`}
                         icon="download"
                         onClick={() => void download(document_)}
@@ -176,6 +162,13 @@ export function UploadPage() {
                         label={`View indexed chunks of ${document_.filename}`}
                         icon="layers"
                         onClick={() => setInspecting(document_)}
+                      />
+                      <span className="bg-rule mx-2 h-5 w-px" aria-hidden />
+                      <Action
+                        label={`Delete ${document_.filename}`}
+                        icon="trash"
+                        tone="bad"
+                        onClick={() => remove.mutate(document_.id)}
                       />
                     </div>
                   </td>
@@ -228,7 +221,7 @@ export function UploadPage() {
                 setSize(Number(event.target.value))
                 setPage(0)
               }}
-              className="border-rule border bg-transparent px-2 py-1.5"
+              className="border-rule rounded-edge border bg-transparent px-2 py-1.5"
             >
               {SIZES.map((option) => (
                 <option key={option} value={option}>
@@ -300,8 +293,10 @@ function Action({
       disabled={busy}
       title={label}
       aria-label={label}
-      className={`border-rule hover:border-ink-3 border p-1.5 transition-colors duration-150 disabled:opacity-40 ${
-        tone === 'bad' ? 'text-ink-3 hover:text-bad' : 'text-ink-3 hover:text-accent'
+      className={`rounded-edge p-1.5 transition-colors duration-150 disabled:opacity-40 ${
+        tone === 'bad'
+          ? 'text-ink-3 hover:text-bad hover:bg-bad-soft'
+          : 'text-ink-3 hover:text-accent hover:bg-accent-soft'
       }`}
     >
       <Icon name={icon} />
@@ -331,7 +326,7 @@ function Step({
       onClick={() => go(to)}
       disabled={blocked}
       aria-label={label}
-      className="border-rule text-ink-3 hover:text-ink hover:border-ink-3 border px-2.5 py-1 text-xs transition-colors duration-150 disabled:opacity-30"
+      className="border-rule text-ink-3 hover:text-ink hover:border-ink-3 rounded-edge border px-2.5 py-1 text-xs transition-colors duration-150 disabled:opacity-30"
     >
       {sign}
     </button>
@@ -344,10 +339,34 @@ function compare(a: DocumentResponse, b: DocumentResponse, by: Column): number {
   return String(a[by] ?? '').localeCompare(String(b[by] ?? ''))
 }
 
+function When({ value }: { value: string | null | undefined }) {
+  const exact = value ? new Date(value) : null
+  return (
+    <td
+      className="font-mono text-ink-3 px-4 py-3 text-xs whitespace-nowrap"
+      title={exact ? exact.toLocaleString() : undefined}
+    >
+      {ago(value)}
+    </td>
+  )
+}
+
 function kindOf(mime: string): string {
   return mime === 'application/pdf' ? 'file (.pdf)' : mime
 }
 
-function day(value: string | null | undefined): string {
-  return value ? value.slice(0, 10) : '—'
+const DAY = 86_400_000
+
+function ago(value: string | null | undefined): string {
+  if (!value) return '—'
+  const then = new Date(value)
+  if (Number.isNaN(then.getTime())) return '—'
+
+  const gap = Date.now() - then.getTime()
+  if (gap < 0 || gap >= 7 * DAY) return then.toISOString().slice(0, 10)
+  if (gap < 60_000) return 'just now'
+  if (gap < 3_600_000) return `${Math.floor(gap / 60_000)} min ago`
+  if (gap < DAY) return `${Math.floor(gap / 3_600_000)} h ago`
+  if (gap < 2 * DAY) return 'yesterday'
+  return then.toLocaleDateString(undefined, { weekday: 'long' })
 }

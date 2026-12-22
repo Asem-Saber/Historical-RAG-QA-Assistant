@@ -18,7 +18,7 @@ export function Button({ variant = 'solid', className = '', ...rest }: Props) {
     <button
       type="button"
       {...rest}
-      className={`label-xs inline-flex items-center justify-center gap-2 px-3 py-2 transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 ${VARIANTS[variant]} ${className}`}
+      className={`label-xs rounded-edge inline-flex items-center justify-center gap-2 px-3 py-2 transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 ${VARIANTS[variant]} ${className}`}
     />
   )
 }
