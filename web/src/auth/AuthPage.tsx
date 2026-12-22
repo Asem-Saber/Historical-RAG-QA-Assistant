@@ -58,12 +58,12 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
       await (mode === 'login'
         ? signIn(email, password)
         : signUp({
-          email,
-          username,
-          first_name: firstName,
-          last_name: lastName.trim() || undefined,
-          password,
-        }))
+            email,
+            username,
+            first_name: firstName,
+            last_name: lastName.trim() || undefined,
+            password,
+          }))
     } catch (caught) {
       setFailure(
         caught instanceof ApiError
@@ -89,8 +89,8 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
             to work.
           </h1>
           <p className="font-read text-ink-2 mt-8 max-w-md text-lg leading-relaxed">
-            Add the documents you have to get through. Quire answers from those alone, and pins every
-            claim to the page it came from.
+            Add the documents you have to get through. Quire answers from those alone, and pins
+            every claim to the page it came from.
           </p>
         </div>
       </section>
